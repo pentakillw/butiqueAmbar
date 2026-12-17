@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-surface: #FFFFFF;
+  --color-surface-soft: #F7F7F9;
+  --color-fuchsia-brand: #E11D62;
+  --color-fuchsia-vivid: #FF2E5B;
+  --color-fuchsia-deep: #BE124C;
+  --color-fuchsia-soft: #FFF0F4;
+  --color-carbon: #18181B;
+  --color-muted: #52525B;
+  --color-border-clean: #E4E4E7;
+
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-serif: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #FFFFFF;
+    color: #18181B;
+  }
+
+  body {
+    background-color: #FFFFFF;
+    color: #18181B;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-sans);
+    letter-spacing: -0.025em;
+  }
+}
+
+/* Scrollbar minimalista moderno */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F4F4F5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D4D4D8;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #FF2E5B;
+}
+
+/* Ocultar scrollbar en carriles táctiles horizontales móviles */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
