@@ -1508,22 +1508,22 @@ export function PosTerminal({
       {/* MODAL DE COBRO POS                                                  */}
       {/* =================================================================== */}
       {isCheckoutOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/70 backdrop-blur-xs sm:items-center sm:p-4">
-          <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6">
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-4">
-              <h2 className="text-xl font-extrabold text-[#18181B]">
+        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-white sm:items-center sm:bg-[#18181B]/70 sm:p-4 sm:backdrop-blur-xs">
+          <div className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-[#E4E4E7] bg-white px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">
+              <h2 className="text-fluid-section font-extrabold text-[#18181B]">
                 Finalizar Cobro
               </h2>
               <button
                 type="button"
                 onClick={() => setIsCheckoutOpen(false)}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100"
+                className="rounded-xl p-2 text-zinc-400 hover:bg-zinc-100 hover:text-[#18181B]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="mt-4 space-y-4">
+            <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
               <ul className="max-h-40 space-y-2 overflow-y-auto">
                 {cart.map((item) => (
                   <li
@@ -1702,7 +1702,10 @@ export function PosTerminal({
                 </div>
               )}
 
-              <div className="flex items-center justify-between border-t border-[#E4E4E7] pt-3">
+            </div>
+
+            <div className="shrink-0 space-y-3 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
+              <div className="flex items-center justify-between">
                 <span className="text-sm font-bold text-[#52525B]">
                   Total a cobrar ahora:
                 </span>
@@ -1711,14 +1714,24 @@ export function PosTerminal({
                 </span>
               </div>
 
-              <Button
-                size="lg"
-                className="w-full"
-                isLoading={isSubmitting}
-                onClick={handleCompleteSale}
-              >
-                Confirmar {saleType === "apartado" ? "Apartado" : "Venta"}
-              </Button>
+              <div className="flex gap-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => setIsCheckoutOpen(false)}
+                >
+                  Volver
+                </Button>
+                <Button
+                  size="lg"
+                  className="flex-[1.6]"
+                  isLoading={isSubmitting}
+                  onClick={handleCompleteSale}
+                >
+                  Confirmar {saleType === "apartado" ? "Apartado" : "Venta"}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
@@ -1728,31 +1741,32 @@ export function PosTerminal({
       {/* MODAL DE ABONO A APARTADO                                           */}
       {/* =================================================================== */}
       {paymentSale && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/70 backdrop-blur-xs sm:items-center sm:p-4">
-          <div className="w-full max-w-md rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-[#18181B]">
-                Abonar a {paymentSale.folio}
-              </h3>
+        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-white sm:items-center sm:bg-[#18181B]/70 sm:p-4 sm:backdrop-blur-xs">
+          <div className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[92dvh] sm:max-w-md sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-[#E4E4E7] bg-white px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">
+              <div>
+                <h3 className="text-fluid-section font-extrabold text-[#18181B]">
+                  Abonar a {paymentSale.folio}
+                </h3>
+                <p className="text-xs text-[#52525B]">
+                  Saldo restante:{" "}
+                  <strong className="tabular-nums text-[#E11D62]">
+                    {financialCalculatorService.formatMXN(
+                      Number(paymentSale.balance_due)
+                    )}
+                  </strong>
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setPaymentSale(null)}
-                className="p-1 text-zinc-400"
+                className="rounded-xl p-2 text-zinc-400 hover:bg-zinc-100 hover:text-[#18181B]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <p className="mt-1 text-xs text-[#52525B]">
-              Saldo restante:{" "}
-              <strong className="tabular-nums text-[#E11D62]">
-                {financialCalculatorService.formatMXN(
-                  Number(paymentSale.balance_due)
-                )}
-              </strong>
-            </p>
-
-            <div className="mt-4 space-y-4">
+            <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
               <div>
                 <label className="text-xs font-bold text-[#52525B]">
                   Monto del abono ($)
@@ -1765,7 +1779,7 @@ export function PosTerminal({
                   max={paymentSale.balance_due}
                   value={abonoAmount}
                   onChange={(e) => setAbonoAmount(e.target.value)}
-                  className="tabular-nums mt-1 w-full rounded-lg border border-[#E4E4E7] px-3.5 py-2.5 text-lg font-extrabold text-[#18181B]"
+                  className="tabular-nums mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-center text-2xl font-extrabold text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -1775,7 +1789,7 @@ export function PosTerminal({
                     key={pm.value}
                     type="button"
                     onClick={() => setAbonoMethod(pm.value)}
-                    className={`rounded-lg border py-2 text-xs font-bold ${
+                    className={`rounded-xl border py-2.5 text-xs font-bold ${
                       abonoMethod === pm.value
                         ? "border-[#18181B] bg-[#18181B] text-white"
                         : "border-[#E4E4E7] text-[#52525B]"
@@ -1785,9 +1799,20 @@ export function PosTerminal({
                   </button>
                 ))}
               </div>
+            </div>
 
+            <div className="flex shrink-0 gap-2.5 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
               <Button
-                className="w-full"
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => setPaymentSale(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                size="lg"
+                className="flex-[1.5]"
                 isLoading={isSavingAbono}
                 onClick={handleRegisterAbono}
               >

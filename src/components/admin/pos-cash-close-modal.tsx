@@ -189,10 +189,10 @@ export function PosCashCloseModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/75 backdrop-blur-xs sm:items-center sm:p-4">
-      <div className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:rounded-2xl">
-        {/* Encabezado */}
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E4E4E7] bg-white px-5 py-4 sm:px-6">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-white sm:items-center sm:bg-[#18181B]/75 sm:p-4 sm:backdrop-blur-xs">
+      <div className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[92dvh] sm:max-w-xl sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl">
+        {/* Encabezado fijo */}
+        <div className="flex shrink-0 items-center justify-between border-b border-[#E4E4E7] bg-white px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#18181B] text-white">
               {closedReceipt ? (
@@ -225,7 +225,8 @@ export function PosCashCloseModal({
 
         {/* CONTENIDO: COMPROBANTE POST-CIERRE */}
         {closedReceipt ? (
-          <div className="space-y-5 p-5 sm:p-6">
+          <>
+            <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center">
               <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-600" />
               <h3 className="mt-2 text-lg font-extrabold text-emerald-950">
@@ -315,7 +316,9 @@ export function PosCashCloseModal({
               </div>
             </div>
 
-            <div className="flex flex-col gap-2.5 sm:flex-row">
+            </div>
+
+            <div className="flex shrink-0 gap-2.5 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
               <Button
                 type="button"
                 variant="outline"
@@ -325,12 +328,12 @@ export function PosCashCloseModal({
                 {copiedReceipt ? (
                   <>
                     <Check className="h-4 w-4 text-emerald-600" />
-                    <span>Resumen copiado</span>
+                    <span>Copiado</span>
                   </>
                 ) : (
                   <>
                     <ClipboardCopy className="h-4 w-4" />
-                    <span>Copiar para WhatsApp</span>
+                    <span>Copiar</span>
                   </>
                 )}
               </Button>
@@ -340,13 +343,14 @@ export function PosCashCloseModal({
                 className="flex-1"
                 onClick={onClose}
               >
-                Listo, finalizar
+                Finalizar
               </Button>
             </div>
-          </div>
+          </>
         ) : (
           /* CONTENIDO: FORMULARIO GUIADO DE CORTE */
-          <div className="space-y-5 p-5 sm:p-6">
+          <>
+            <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
             {/* Paso 1: Resumen claro */}
             <div>
               <div className="mb-2.5 flex items-center gap-2">
@@ -558,30 +562,31 @@ export function PosCashCloseModal({
                 <strong>{activeStaffName}</strong>) y requiere permiso de corte.
               </span>
             </div>
+            </div>
 
-            <div className="flex gap-2.5 pt-1">
+            <div className="flex shrink-0 gap-2.5 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
               <Button
                 type="button"
                 variant="outline"
                 className="flex-1"
                 onClick={onClose}
               >
-                Seguir vendiendo
+                Cancelar
               </Button>
               <Button
                 type="button"
                 variant="primary"
                 size="lg"
-                className="flex-[1.5]"
+                className="flex-[1.6]"
                 isLoading={isClosing}
                 disabled={effectiveCountedCash === null}
                 onClick={handleConfirmClose}
               >
                 <Lock className="h-4 w-4" />
-                <span>Cerrar Caja y Guardar Corte</span>
+                <span>Cerrar Caja</span>
               </Button>
             </div>
-          </div>
+          </>
         )}
       </div>
     </div>

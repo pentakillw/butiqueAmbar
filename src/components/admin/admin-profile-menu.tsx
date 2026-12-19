@@ -2,14 +2,17 @@
 
 import {
   ChevronDown,
+  Download,
   ExternalLink,
   KeyRound,
   LogOut,
   Settings,
+  Share,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStaffSession } from "@/components/admin/staff-session-context";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -27,6 +30,57 @@ export function AdminProfileMenu({
     useStaffSession();
   const [open, setOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [canInstallPrompt, setCanInstallPrompt] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [isIosDevice, setIsIosDevice] = useState(false);
+  const [showIosGuide, setShowIosGuide] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
+    setIsStandalone(standalone);
+
+    const ua = window.navigator.userAgent;
+    setIsIosDevice(/iPhone|iPad|iPod/i.test(ua));
+
+    if (window.__ambarDeferredInstallPrompt) {
+      setCanInstallPrompt(true);
+    }
+
+    const onReady = () => setCanInstallPrompt(true);
+    const onInstalled = () => {
+      setCanInstallPrompt(false);
+      setIsStandalone(true);
+    };
+
+    window.addEventListener("ambar:pwa-install-ready", onReady);
+    window.addEventListener("ambar:pwa-installed", onInstalled);
+    return () => {
+      window.removeEventListener("ambar:pwa-install-ready", onReady);
+      window.removeEventListener("ambar:pwa-installed", onInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    setOpen(false);
+    const promptEvent = window.__ambarDeferredInstallPrompt;
+    if (promptEvent) {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice.outcome === "accepted") {
+        window.__ambarDeferredInstallPrompt = null;
+        setCanInstallPrompt(false);
+      }
+      return;
+    }
+
+    if (isIosDevice) {
+      setShowIosGuide(true);
+    }
+  };
 
   const handleSignOut = async () => {
     setIsLoggingOut(true);
@@ -141,6 +195,17 @@ export function AdminProfileMenu({
                 </button>
               )}
 
+              {!isStandalone && (canInstallPrompt || isIosDevice) && (
+                <button
+                  type="button"
+                  onClick={handleInstallApp}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-[#18181B] transition-colors hover:bg-[#FFF0F4] hover:text-[#E11D62]"
+                >
+                  <Download className="h-4 w-4 text-[#E11D62]" />
+                  <span>Instalar aplicación</span>
+                </button>
+              )}
+
               <Link
                 href="/"
                 target="_blank"
@@ -165,6 +230,43 @@ export function AdminProfileMenu({
             </div>
           </div>
         </>
+      )}
+
+      {showIosGuide && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/60 p-5 backdrop-blur-xs">
+          <div className="w-full max-w-xs rounded-2xl bg-white p-5 text-[#18181B] shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold">Instalar en iPhone / iPad</h3>
+              <button
+                type="button"
+                onClick={() => setShowIosGuide(false)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <ol className="mt-3 space-y-2 text-xs text-[#52525B]">
+              <li className="flex items-center gap-2">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFF0F4] text-[11px] font-extrabold text-[#E11D62]">
+                  1
+                </span>
+                <span>
+                  Toca <Share className="inline h-3.5 w-3.5 text-[#18181B]" />{" "}
+                  <strong>Compartir</strong> en Safari.
+                </span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFF0F4] text-[11px] font-extrabold text-[#E11D62]">
+                  2
+                </span>
+                <span>
+                  Elige <strong>Agregar a inicio</strong> y toca{" "}
+                  <strong>Agregar</strong>.
+                </span>
+              </li>
+            </ol>
+          </div>
+        </div>
       )}
     </div>
   );

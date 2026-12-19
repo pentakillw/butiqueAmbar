@@ -97,9 +97,12 @@ export function PosExpenseModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/75 backdrop-blur-xs sm:items-center sm:p-4">
-      <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:rounded-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E4E4E7] bg-white px-5 py-4 sm:px-6">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-white sm:items-center sm:bg-[#18181B]/75 sm:p-4 sm:backdrop-blur-xs">
+      <form
+        onSubmit={handleSubmit}
+        className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl"
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-[#E4E4E7] bg-white px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF0F4] text-[#E11D62]">
               <ArrowDownCircle className="h-5 w-5" />
@@ -124,7 +127,7 @@ export function PosExpenseModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-5 sm:p-6">
+        <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
           {/* Categoría en botones táctiles */}
           <div>
             <label className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
@@ -234,28 +237,28 @@ export function PosExpenseModal({
               Los gastos quedan registrados con autorización de perfil/PIN.
             </span>
           </div>
+        </div>
 
-          <div className="flex gap-2.5 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              className="flex-1"
-              onClick={onClose}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              className="flex-[1.5]"
-              isLoading={isSaving}
-            >
-              Guardar Salida
-            </Button>
-          </div>
-        </form>
-      </div>
+        <div className="flex shrink-0 gap-2.5 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
+          <Button
+            type="button"
+            variant="outline"
+            className="flex-1"
+            onClick={onClose}
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            className="flex-[1.5]"
+            isLoading={isSaving}
+          >
+            Guardar Salida
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

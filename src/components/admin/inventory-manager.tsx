@@ -531,16 +531,18 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
 
       {/* Modal de creación / edición con cálculo financiero en vivo */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/50 p-4 backdrop-blur-xs">
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#E4E4E7] bg-white p-6 shadow-2xl sm:p-8">
-            <div className="mb-6 flex items-center justify-between border-b border-[#F4F4F5] pb-4">
+        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-white sm:items-center sm:bg-[#18181B]/60 sm:p-4 sm:backdrop-blur-xs">
+          <form
+            onSubmit={handleSubmit}
+            className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[92dvh] sm:max-w-2xl sm:overflow-hidden sm:rounded-3xl sm:border sm:border-[#E4E4E7] sm:shadow-2xl"
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-[#E4E4E7] bg-white px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-7 sm:pt-5">
               <div>
-                <h2 className="font-bold text-3xl font-semibold text-[#18181B]">
-                  {editingProduct ? "Editar producto" : "Nuevo producto"}
+                <h2 className="text-fluid-section font-extrabold text-[#18181B]">
+                  {editingProduct ? "Editar artículo" : "Nuevo artículo"}
                 </h2>
                 <p className="text-xs text-[#52525B]">
-                  Completa los costos y comisiones para ver la rentabilidad real
-                  en vivo.
+                  Completa los datos para calcular la rentabilidad en vivo.
                 </p>
               </div>
               <button
@@ -552,14 +554,13 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
               </button>
             </div>
 
-            {errorMessage && (
-              <div className="mb-5 flex items-start gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#B91C1C]">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{errorMessage}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-7">
+              {errorMessage && (
+                <div className="flex items-start gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#B91C1C]">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
@@ -824,21 +825,27 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                   <span>Visible en el catálogo público</span>
                 </label>
               </div>
+            </div>
 
-              <div className="flex justify-end gap-3 border-t border-[#F4F4F5] pt-5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsModalOpen(false)}
-                >
-                  Cancelar
-                </Button>
-                <Button type="submit" isLoading={isSaving}>
-                  {editingProduct ? "Guardar cambios" : "Crear producto"}
-                </Button>
-              </div>
-            </form>
-          </div>
+            <div className="flex shrink-0 gap-2.5 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:justify-end sm:px-7 sm:py-4">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1 sm:flex-none"
+                onClick={() => setIsModalOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                isLoading={isSaving}
+                size="lg"
+                className="flex-[1.5] sm:flex-none"
+              >
+                {editingProduct ? "Guardar cambios" : "Guardar artículo"}
+              </Button>
+            </div>
+          </form>
         </div>
       )}
     </div>
