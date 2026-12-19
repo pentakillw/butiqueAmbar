@@ -11,7 +11,6 @@ import {
   ShoppingBag,
   Store,
   Users,
-  Wallet,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -29,6 +28,7 @@ interface NavItem {
   readonly href: string;
   readonly label: string;
   readonly shortLabel: string;
+  readonly description: string;
   readonly icon: typeof LayoutDashboard;
   readonly permission?: keyof RolePermissionPreset;
 }
@@ -44,20 +44,16 @@ const NAV_SECTIONS: readonly NavSection[] = [
     items: [
       {
         href: "/admin/pos",
-        label: "Punto de Venta (POS)",
-        shortLabel: "POS",
+        label: "Punto de Venta y Caja",
+        shortLabel: "POS / Caja",
+        description: "Cobrar, apartados, gastos y corte de caja",
         icon: Store,
-      },
-      {
-        href: "/admin/caja",
-        label: "Caja, Turnos y Gastos",
-        shortLabel: "Caja",
-        icon: Wallet,
       },
       {
         href: "/admin/pedidos",
         label: "Pedidos Web",
         shortLabel: "Pedidos",
+        description: "Pedidos de la tienda en línea y WhatsApp",
         icon: ShoppingBag,
       },
     ],
@@ -69,6 +65,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
         href: "/admin/inventario",
         label: "Inventario y Costos",
         shortLabel: "Stock",
+        description: "Productos, precios, fotos y existencias",
         icon: Package,
         permission: "can_manage_inventory",
       },
@@ -76,6 +73,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
         href: "/admin/compras",
         label: "Compras / Inversión",
         shortLabel: "Compras",
+        description: "Mercancía comprada a proveedores",
         icon: ReceiptText,
         permission: "can_manage_inventory",
       },
@@ -83,6 +81,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
         href: "/admin/campanas",
         label: "Campañas y Carrusel",
         shortLabel: "Campañas",
+        description: "Banners y promociones de portada",
         icon: Megaphone,
         permission: "can_manage_inventory",
       },
@@ -95,6 +94,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
         href: "/admin",
         label: "Dashboard Ejecutivo",
         shortLabel: "Inicio",
+        description: "Resumen de ventas, stock y ganancias",
         icon: LayoutDashboard,
         permission: "can_view_finances",
       },
@@ -102,6 +102,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
         href: "/admin/finanzas",
         label: "Balance y Resultados",
         shortLabel: "Finanzas",
+        description: "Ingresos, gastos y utilidad neta",
         icon: BarChart3,
         permission: "can_view_finances",
       },
@@ -114,6 +115,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
         href: "/admin/equipo",
         label: "Sucursales, Equipo y PIN",
         shortLabel: "Equipo",
+        description: "Permisos, cajeros y sucursales",
         icon: Users,
         permission: "can_manage_staff",
       },
@@ -136,7 +138,7 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
   const allVisibleItems = visibleSections.flatMap((s) => s.items);
   const mobileBottomItems = allVisibleItems.slice(0, 4);
 
-  const renderSections = () => (
+  const renderSections = (showDescriptions = false) => (
     <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
       {visibleSections.map((section) => (
         <div key={section.title}>
@@ -156,14 +158,25 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-all ${
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
                     isActive
                       ? "bg-[#E11D62] text-white shadow-md shadow-[#E11D62]/25"
                       : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
+                  <div className="min-w-0">
+                    <span className="block truncate">{item.label}</span>
+                    {showDescriptions && (
+                      <span
+                        className={`block truncate text-[11px] font-normal ${
+                          isActive ? "text-white/85" : "text-zinc-400"
+                        }`}
+                      >
+                        {item.description}
+                      </span>
+                    )}
+                  </div>
                 </Link>
               );
             })}
@@ -206,7 +219,7 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
       {/* Menú móvil desplegable */}
       {mobileOpen && (
         <div className="max-h-[75dvh] overflow-y-auto border-b border-zinc-800 bg-[#18181B] lg:hidden">
-          {renderSections()}
+          {renderSections(true)}
         </div>
       )}
 

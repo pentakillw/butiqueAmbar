@@ -2,21 +2,33 @@
 
 import {
   AlertCircle,
+  ArrowDownCircle,
   Ban,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
   CreditCard,
+  History,
   Lock,
   Minus,
   Plus,
+  ReceiptText,
   Search,
   ShoppingBag,
+  Store,
   Trash2,
   Unlock,
   Wallet,
   X,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  PosCashCloseModal,
+  type LiveShiftTotals,
+} from "@/components/admin/pos-cash-close-modal";
+import { PosExpenseModal } from "@/components/admin/pos-expense-modal";
 import { useStaffSession } from "@/components/admin/staff-session-context";
 import {
   ViewModeToggle,
@@ -30,6 +42,7 @@ import {
 } from "@/domain/constants/store.constants";
 import type { PaymentMethod } from "@/domain/types/order.types";
 import type {
+  CashMovement,
   CashShift,
   PosSaleType,
   PosSaleWithDetails,
@@ -37,12 +50,14 @@ import type {
 import type { Product, ProductCategory } from "@/domain/types/product.types";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { PosRepository } from "@/repositories/pos.repository";
+import { CASH_MOVEMENT_CATEGORY_LABELS } from "@/services/finance-statement.service";
 import { financialCalculatorService } from "@/services/financial-calculator.service";
 
 interface PosTerminalProps {
   readonly initialProducts: readonly Product[];
   readonly initialSales: readonly PosSaleWithDetails[];
-  readonly openShift: CashShift | null;
+  readonly initialShifts: readonly CashShift[];
+  readonly initialMovements: readonly CashMovement[];
 }
 
 interface PosCartItem {
@@ -50,24 +65,38 @@ interface PosCartItem {
   readonly quantity: number;
 }
 
-type PosTab = "vender" | "apartados" | "historial";
+type PosTab = "vender" | "apartados" | "historial" | "caja";
+
+const OPENING_PRESETS = [0, 200, 500, 1000] as const;
 
 export function PosTerminal({
   initialProducts,
   initialSales,
-  openShift,
+  initialShifts,
+  initialMovements,
 }: PosTerminalProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { activeStaff, activeStaffName, activeBranch, requestAdminApproval } =
     useStaffSession();
 
   const defaultLayawayPercent = activeBranch?.default_layaway_percent ?? 30;
   const layawayDaysLimit = activeBranch?.layaway_days_limit ?? 30;
 
-  const [currentShift, setCurrentShift] = useState<CashShift | null>(openShift);
+  // Turnos y movimientos de caja unificados
+  const [shifts, setShifts] = useState<CashShift[]>([...initialShifts]);
+  const [movements, setMovements] = useState<CashMovement[]>([
+    ...initialMovements,
+  ]);
   const [openingCashInput, setOpeningCashInput] = useState("500");
   const [isOpeningCash, setIsOpeningCash] = useState(false);
+  const [showClosedHistory, setShowClosedHistory] = useState(false);
 
+  // Modales de Caja (Corte y Gasto)
+  const [isCloseShiftModalOpen, setIsCloseShiftModalOpen] = useState(false);
+  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+
+  // Estado principal del POS
   const [activeTab, setActiveTab] = useState<PosTab>("vender");
   const [viewMode, setViewMode] = useState<AdminViewMode>("cards");
   const [products, setProducts] = useState<Product[]>([...initialProducts]);
@@ -77,6 +106,7 @@ export function PosTerminal({
   const [cart, setCart] = useState<PosCartItem[]>([]);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
+  // Checkout
   const [saleType, setSaleType] = useState<PosSaleType>("contado");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("efectivo");
   const [customerName, setCustomerName] = useState("");
@@ -90,12 +120,97 @@ export function PosTerminal({
     text: string;
   } | null>(null);
 
+  // Abonos de apartados
   const [paymentSale, setPaymentSale] = useState<PosSaleWithDetails | null>(
     null
   );
   const [abonoAmount, setAbonoAmount] = useState("");
   const [abonoMethod, setAbonoMethod] = useState<PaymentMethod>("efectivo");
   const [isSavingAbono, setIsSavingAbono] = useState(false);
+
+  const currentShift = useMemo(
+    () => shifts.find((shift) => shift.status === "abierto") ?? null,
+    [shifts]
+  );
+
+  const closedShifts = useMemo(
+    () => shifts.filter((shift) => shift.status === "cerrado"),
+    [shifts]
+  );
+
+  // Cálculo en tiempo real del turno abierto
+  const liveShiftTotals = useMemo<LiveShiftTotals>(() => {
+    if (!currentShift) {
+      return {
+        cashSales: 0,
+        transferSales: 0,
+        cardSales: 0,
+        cashExpenses: 0,
+        expectedCash: 0,
+        salesCount: 0,
+      };
+    }
+
+    let cashSales = 0;
+    let transferSales = 0;
+    let cardSales = 0;
+    let salesCount = 0;
+
+    for (const sale of sales) {
+      if (sale.status === "Cancelada") continue;
+
+      if (sale.sale_type === "contado" && sale.shift_id === currentShift.id) {
+        salesCount += 1;
+        if (sale.payment_method === "efectivo") {
+          cashSales += Number(sale.amount_paid);
+        }
+        if (sale.payment_method === "transferencia") {
+          transferSales += Number(sale.amount_paid);
+        }
+        if (sale.payment_method === "tarjeta") {
+          cardSales += Number(sale.amount_paid);
+        }
+      }
+
+      if (sale.sale_type === "apartado") {
+        for (const payment of sale.layaway_payments) {
+          if (payment.shift_id !== currentShift.id) continue;
+          salesCount += 1;
+          if (payment.payment_method === "efectivo") {
+            cashSales += Number(payment.amount);
+          }
+          if (payment.payment_method === "transferencia") {
+            transferSales += Number(payment.amount);
+          }
+          if (payment.payment_method === "tarjeta") {
+            cardSales += Number(payment.amount);
+          }
+        }
+      }
+    }
+
+    const cashExpenses = movements
+      .filter(
+        (m) =>
+          m.shift_id === currentShift.id &&
+          m.movement_type === "salida" &&
+          m.payment_method === "efectivo"
+      )
+      .reduce((acc, m) => acc + Number(m.amount), 0);
+
+    const expectedCash = financialCalculatorService.roundCurrency(
+      Number(currentShift.opening_cash) + cashSales - cashExpenses
+    );
+
+    return {
+      cashSales: financialCalculatorService.roundCurrency(cashSales),
+      transferSales: financialCalculatorService.roundCurrency(transferSales),
+      cardSales: financialCalculatorService.roundCurrency(cardSales),
+      cashExpenses: financialCalculatorService.roundCurrency(cashExpenses),
+      expectedCash,
+      salesCount,
+    };
+  }, [currentShift, sales, movements]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -152,6 +267,69 @@ export function PosTerminal({
     );
   }, [cashReceived, paymentMethod, effectiveAmountToPay]);
 
+  // Sincroniza pestaña y acciones rápidas desde URL (?tab=...&action=...)
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    const actionParam = searchParams.get("action");
+
+    if (
+      tabParam === "vender" ||
+      tabParam === "apartados" ||
+      tabParam === "historial" ||
+      tabParam === "caja"
+    ) {
+      setActiveTab(tabParam);
+    }
+
+    if (actionParam === "gasto") {
+      setIsExpenseModalOpen(true);
+    } else if (actionParam === "corte" && currentShift) {
+      setIsCloseShiftModalOpen(true);
+    }
+  }, [searchParams, currentShift]);
+
+  // Escucha acciones instantáneas desde el Botón Flotante Móvil (FAB)
+  useEffect(() => {
+    const handleFabAction = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        tab?: PosTab;
+        action?: "corte" | "gasto";
+      }>;
+      const detail = customEvent.detail;
+      if (!detail) return;
+
+      if (detail.tab) {
+        setActiveTab(detail.tab);
+      }
+      if (detail.action === "gasto") {
+        setIsExpenseModalOpen(true);
+      }
+      if (detail.action === "corte") {
+        if (currentShift) {
+          setIsCloseShiftModalOpen(true);
+        } else {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }
+    };
+
+    window.addEventListener("ambar:pos-action", handleFabAction);
+    return () =>
+      window.removeEventListener("ambar:pos-action", handleFabAction);
+  }, [currentShift]);
+
+  // Notifica al Botón Flotante si hay carrito activo o turno abierto
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("ambar:pos-state", {
+        detail: {
+          cartCount,
+          hasOpenShift: Boolean(currentShift),
+        },
+      })
+    );
+  }, [cartCount, currentShift]);
+
   const handleOpenShiftInline = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsOpeningCash(true);
@@ -164,7 +342,11 @@ export function PosTerminal({
         staff_name: activeStaffName,
         opening_cash: Math.max(0, Number(openingCashInput) || 0),
       });
-      setCurrentShift(created);
+      setShifts((prev) => [created, ...prev]);
+      setFeedback({
+        type: "success",
+        text: `¡Caja abierta con ${financialCalculatorService.formatMXN(Number(created.opening_cash))}! Ya puedes cobrar.`,
+      });
       router.refresh();
     } catch (error) {
       window.alert(
@@ -177,13 +359,55 @@ export function PosTerminal({
     }
   };
 
-  // Medida de seguridad obligatoria: no permitir ventas sin abrir turno de caja
+  const handleShiftClosed = (closedShift: CashShift) => {
+    setShifts((prev) =>
+      prev.map((s) => (s.id === closedShift.id ? closedShift : s))
+    );
+    setCart([]);
+    setActiveTab("vender");
+    setFeedback({
+      type: "success",
+      text: `Corte de caja guardado correctamente (${financialCalculatorService.formatMXN(Number(closedShift.counted_cash ?? 0))}).`,
+    });
+    router.refresh();
+  };
+
+  const handleExpenseCreated = (movement: CashMovement) => {
+    setMovements((prev) => [movement, ...prev]);
+    setFeedback({
+      type: "success",
+      text: `Salida registrada: ${movement.concept} (-${financialCalculatorService.formatMXN(Number(movement.amount))}).`,
+    });
+    router.refresh();
+  };
+
+  // =========================================================================
+  // PANTALLA GUIADA CUANDO LA CAJA ESTÁ CERRADA (CERO FRICCIÓN)
+  // =========================================================================
   if (!currentShift) {
     return (
-      <div className="mx-auto max-w-lg py-4 sm:py-10">
+      <div className="mx-auto max-w-xl space-y-5 py-2 sm:py-6">
+        {feedback && (
+          <div
+            className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-xs font-semibold ${
+              feedback.type === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-red-200 bg-red-50 text-red-700"
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{feedback.text}</span>
+            </span>
+            <button type="button" onClick={() => setFeedback(null)}>
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
         <div className="overflow-hidden rounded-3xl border border-[#E4E4E7] bg-white shadow-xl">
-          <div className="bg-[#18181B] px-6 py-7 text-center text-white">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 border-[#FF2E5B] bg-zinc-800">
+          <div className="bg-[#18181B] px-5 py-6 text-center text-white sm:px-6 sm:py-7">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 border-[#FF2E5B] bg-zinc-800 shadow-lg shadow-[#E11D62]/25">
               {activeStaff?.avatar_url ? (
                 <img
                   src={activeStaff.avatar_url}
@@ -194,47 +418,70 @@ export function PosTerminal({
                 <Lock className="h-6 w-6 text-[#FF2E5B]" />
               )}
             </div>
-            <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.2em] text-[#FF6B8B]">
-              Seguridad de Punto de Venta
+            <p className="text-fluid-eyebrow mt-3 font-bold uppercase text-[#FF6B8B]">
+              Punto de Venta y Caja
             </p>
-            <h1 className="mt-1 text-2xl font-extrabold">
-              Abre tu caja para comenzar
+            <h1 className="text-fluid-title mt-1 font-extrabold">
+              Abre tu caja para empezar
             </h1>
-            <p className="mt-1.5 text-xs text-zinc-400">
-              Por control de efectivo y auditoría, es obligatorio abrir turno
-              antes de registrar ventas o apartados.
+            <p className="text-fluid-body mt-1.5 text-zinc-400">
+              Ingresa tu fondo inicial en efectivo para comenzar a cobrar.
             </p>
           </div>
 
-          <form onSubmit={handleOpenShiftInline} className="space-y-4 p-6">
-            <div className="flex items-center justify-between rounded-xl bg-[#F8F9FA] px-4 py-3 text-xs">
-              <span className="text-[#52525B]">Responsable del turno</span>
-              <strong className="text-[#18181B]">{activeStaffName}</strong>
+          <form onSubmit={handleOpenShiftInline} className="space-y-4 p-5 sm:p-6">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="flex items-center justify-between rounded-xl bg-[#F8F9FA] px-3.5 py-2.5 text-xs">
+                <span className="text-[#52525B]">Responsable</span>
+                <strong className="text-[#18181B]">{activeStaffName}</strong>
+              </div>
+
+              {activeBranch && (
+                <div className="flex items-center justify-between rounded-xl bg-[#F8F9FA] px-3.5 py-2.5 text-xs">
+                  <span className="text-[#52525B]">Sucursal</span>
+                  <strong className="truncate pl-2 text-[#18181B]">
+                    {activeBranch.name}
+                  </strong>
+                </div>
+              )}
             </div>
 
-            {activeBranch && (
-              <div className="flex items-center justify-between rounded-xl bg-[#F8F9FA] px-4 py-3 text-xs">
-                <span className="text-[#52525B]">Sucursal</span>
-                <strong className="text-[#18181B]">
-                  {activeBranch.name} ({activeBranch.default_layaway_percent}%
-                  apartado)
-                </strong>
-              </div>
-            )}
-
             <div>
-              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#52525B]">
-                Fondo inicial en efectivo en caja ($) *
+              <label className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
+                ¿Con cuánto efectivo (cambio) inicias hoy? ($) *
               </label>
+
+              {/* Botones rápidos de monto inicial */}
+              <div className="mb-2.5 grid grid-cols-4 gap-2">
+                {OPENING_PRESETS.map((preset) => {
+                  const isSelected = Number(openingCashInput) === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setOpeningCashInput(String(preset))}
+                      className={`tabular-nums rounded-xl border py-2 text-xs font-extrabold transition-all active:scale-95 ${
+                        isSelected
+                          ? "border-[#E11D62] bg-[#FFF0F4] text-[#E11D62]"
+                          : "border-[#E4E4E7] bg-white text-[#52525B] hover:border-zinc-300"
+                      }`}
+                    >
+                      ${preset.toLocaleString("es-MX")}
+                    </button>
+                  );
+                })}
+              </div>
+
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.01"
                 min="0"
                 required
                 value={openingCashInput}
                 onChange={(e) => setOpeningCashInput(e.target.value)}
                 placeholder="Ej. 500.00"
-                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-4 py-3 text-center text-2xl font-extrabold text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
+                className="tabular-nums w-full rounded-2xl border-2 border-[#E4E4E7] bg-[#F8F9FA] px-4 py-3.5 text-center text-2xl font-extrabold text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -242,17 +489,118 @@ export function PosTerminal({
               type="submit"
               size="lg"
               isLoading={isOpeningCash}
-              className="w-full"
+              className="w-full py-3.5 text-sm"
             >
               <Unlock className="h-4 w-4" />
-              <span>Abrir caja y entrar al POS</span>
+              <span>Abrir caja y entrar a vender</span>
             </Button>
           </form>
         </div>
+
+        {/* Accesos secundarios cuando está cerrada (gasto fuera de turno o ver cortes) */}
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <button
+            type="button"
+            onClick={() => setIsExpenseModalOpen(true)}
+            className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-[#E4E4E7] bg-white px-4 py-3 text-xs font-bold text-[#18181B] shadow-xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62]"
+          >
+            <ArrowDownCircle className="h-4 w-4 text-[#E11D62]" />
+            <span>Registrar gasto fuera de turno</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowClosedHistory((prev) => !prev)}
+            className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-[#E4E4E7] bg-white px-4 py-3 text-xs font-bold text-[#18181B] shadow-xs transition-colors hover:border-[#18181B]"
+          >
+            <History className="h-4 w-4 text-[#52525B]" />
+            <span>Cortes anteriores ({closedShifts.length})</span>
+            {showClosedHistory ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronDown className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+
+        {showClosedHistory && (
+          <section className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-5">
+            <h2 className="mb-3 text-sm font-extrabold text-[#18181B]">
+              Historial de Cortes de Caja
+            </h2>
+            {closedShifts.length === 0 ? (
+              <p className="py-6 text-center text-xs text-[#52525B]">
+                Aún no hay cortes cerrados registrados.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {closedShifts.slice(0, 8).map((shift) => {
+                  const diff = Number(shift.difference_amount ?? 0);
+                  return (
+                    <div
+                      key={shift.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] p-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-[#18181B]">
+                          {shift.staff_name}
+                        </p>
+                        <p className="text-[11px] text-[#52525B]">
+                          {shift.closed_at
+                            ? new Date(shift.closed_at).toLocaleString("es-MX")
+                            : "—"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <div className="text-right">
+                          <p className="tabular-nums font-extrabold text-[#18181B]">
+                            {financialCalculatorService.formatMXN(
+                              Number(shift.counted_cash ?? 0)
+                            )}
+                          </p>
+                          <p className="text-[10px] text-[#52525B]">
+                            Esp.{" "}
+                            {financialCalculatorService.formatMXN(
+                              Number(shift.expected_cash)
+                            )}
+                          </p>
+                        </div>
+                        <Badge
+                          variant={
+                            diff === 0
+                              ? "success"
+                              : diff > 0
+                                ? "warning"
+                                : "danger"
+                          }
+                        >
+                          {diff === 0
+                            ? "Cuadrado"
+                            : `${diff > 0 ? "+" : ""}${financialCalculatorService.formatMXN(diff)}`}
+                        </Badge>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {isExpenseModalOpen && (
+          <PosExpenseModal
+            openShiftId={null}
+            onClose={() => setIsExpenseModalOpen(false)}
+            onExpenseCreated={handleExpenseCreated}
+          />
+        )}
       </div>
     );
   }
 
+  // =========================================================================
+  // LÓGICA DE OPERACIÓN CON CAJA ABIERTA
+  // =========================================================================
   const addToCart = (product: Product) => {
     if (product.stock <= 0) return;
     setCart((prev) => {
@@ -357,7 +705,7 @@ export function PosTerminal({
       setIsCheckoutOpen(false);
       setFeedback({
         type: "success",
-        text: `Venta registrada con folio ${created.folio} (${created.status}).`,
+        text: `¡Listo! Venta ${created.folio} registrada (${created.status}).`,
       });
       router.refresh();
     } catch (error) {
@@ -439,27 +787,61 @@ export function PosTerminal({
     });
   };
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D62]">
-            Punto de Venta Móvil
-          </p>
-          <h1 className="text-2xl font-extrabold text-[#18181B] sm:text-3xl">
-            Caja y Apartados ({defaultLayawayPercent}% mín.)
-          </h1>
-        </div>
+  const currentShiftMovements = movements.filter(
+    (m) => m.shift_id === currentShift.id
+  );
 
-        <Badge variant="success">
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          <span>Caja abierta · {currentShift.staff_name}</span>
-        </Badge>
+  return (
+    <div className="space-y-4 sm:space-y-5">
+      {/* BARRA DE ESTADO DE CAJA EN VIVO + BOTÓN DE CORTE SIEMPRE VISIBLE */}
+      <div className="rounded-2xl border border-[#E4E4E7] bg-white p-3.5 shadow-xs sm:p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-200">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                <span>Caja abierta</span>
+              </span>
+              <span className="truncate text-xs font-semibold text-[#52525B]">
+                {currentShift.staff_name}
+              </span>
+              <span className="tabular-nums rounded-full bg-[#FFF0F4] px-2.5 py-0.5 text-[11px] font-extrabold text-[#E11D62]">
+                En caja:{" "}
+                {financialCalculatorService.formatMXN(
+                  liveShiftTotals.expectedCash
+                )}
+              </span>
+            </div>
+            <h1 className="text-fluid-title mt-1.5 font-extrabold text-[#18181B]">
+              Punto de Venta y Caja
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsExpenseModalOpen(true)}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3 py-2.5 text-xs font-bold text-[#18181B] transition-colors hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62] active:scale-95 sm:flex-none"
+            >
+              <ArrowDownCircle className="h-4 w-4 text-[#E11D62]" />
+              <span>Gasto</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsCloseShiftModalOpen(true)}
+              className="flex flex-[1.3] items-center justify-center gap-1.5 rounded-xl bg-[#18181B] px-3.5 py-2.5 text-xs font-extrabold text-white shadow-sm transition-all hover:bg-[#E11D62] active:scale-95 sm:flex-none"
+            >
+              <Lock className="h-3.5 w-3.5 text-[#FF6B8B]" />
+              <span>Corte / Cerrar Caja</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       {feedback && (
         <div
-          className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs font-semibold ${
+          className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-xs font-semibold ${
             feedback.type === "success"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : "border-red-200 bg-red-50 text-red-700"
@@ -479,34 +861,49 @@ export function PosTerminal({
         </div>
       )}
 
-      {/* Pestañas principales */}
-      <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#E4E4E7] bg-white p-1.5">
+      {/* PESTAÑAS UNIFICADAS (4 ACCIONES CLARAS CON ÍCONOS) */}
+      <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-[#E4E4E7] bg-white p-1.5 shadow-xs">
         {(
           [
-            { id: "vender", label: "Vender" },
-            { id: "apartados", label: `Apartados (${activeLayaways.length})` },
-            { id: "historial", label: "Ventas" },
+            { id: "vender", label: "Vender", icon: Store },
+            {
+              id: "apartados",
+              label:
+                activeLayaways.length > 0
+                  ? `Apart. (${activeLayaways.length})`
+                  : "Apartados",
+              icon: ReceiptText,
+            },
+            { id: "historial", label: "Ventas", icon: History },
+            { id: "caja", label: "Caja", icon: Wallet },
           ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`rounded-lg py-2.5 text-xs font-bold transition-all ${
-              activeTab === tab.id
-                ? "bg-[#E11D62] text-white shadow-xs"
-                : "text-[#52525B] hover:bg-[#F8F9FA] hover:text-[#18181B]"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-extrabold transition-all sm:flex-row sm:gap-1.5 sm:py-2.5 sm:text-xs ${
+                isActive
+                  ? "bg-[#E11D62] text-white shadow-sm shadow-[#E11D62]/25"
+                  : "text-[#52525B] hover:bg-[#F8F9FA] hover:text-[#18181B]"
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* TAB 1: VENDER */}
+      {/* =================================================================== */}
+      {/* TAB 1: VENDER                                                       */}
+      {/* =================================================================== */}
       {activeTab === "vender" && (
-        <div className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="space-y-3.5">
+          <div className="flex flex-col gap-2.5 sm:flex-row">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
               <input
@@ -551,7 +948,7 @@ export function PosTerminal({
           </div>
 
           {viewMode === "cards" ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
               {filteredProducts.map((product) => {
                 const inCart =
                   cart.find((c) => c.product.id === product.id)?.quantity ?? 0;
@@ -561,7 +958,11 @@ export function PosTerminal({
                     type="button"
                     disabled={product.stock <= 0}
                     onClick={() => addToCart(product)}
-                    className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#E4E4E7] bg-white p-3 text-left shadow-xs transition-all hover:border-[#E11D62] active:scale-[0.98] disabled:opacity-45"
+                    className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-white p-2.5 text-left shadow-xs transition-all active:scale-[0.97] disabled:opacity-45 sm:p-3 ${
+                      inCart > 0
+                        ? "border-[#E11D62] ring-1 ring-[#E11D62]/30"
+                        : "border-[#E4E4E7] hover:border-[#E11D62]"
+                    }`}
                   >
                     <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#F4F4F5]">
                       <img
@@ -570,21 +971,30 @@ export function PosTerminal({
                         className="h-full w-full object-cover"
                       />
                       {inCart > 0 && (
-                        <span className="absolute right-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#E11D62] px-1.5 text-xs font-extrabold text-white shadow">
+                        <span className="tabular-nums absolute right-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#E11D62] px-1.5 text-xs font-extrabold text-white shadow-md">
                           {inCart}
                         </span>
                       )}
+                      {product.stock <= 0 && (
+                        <span className="absolute inset-0 flex items-center justify-center bg-[#18181B]/60 text-[11px] font-extrabold uppercase tracking-wider text-white">
+                          Agotado
+                        </span>
+                      )}
                     </div>
-                    <p className="mt-2.5 line-clamp-2 text-xs font-bold text-[#18181B]">
+                    <p className="mt-2 line-clamp-2 text-xs font-bold leading-snug text-[#18181B]">
                       {product.name}
                     </p>
                     <div className="mt-auto flex items-center justify-between pt-2">
-                      <span className="text-sm font-extrabold text-[#E11D62]">
+                      <span className="tabular-nums text-sm font-extrabold text-[#E11D62]">
                         {financialCalculatorService.formatMXN(
                           Number(product.sale_price)
                         )}
                       </span>
-                      <span className="text-[10px] font-semibold text-zinc-500">
+                      <span
+                        className={`text-[10px] font-bold ${
+                          product.stock <= 3 ? "text-amber-600" : "text-zinc-500"
+                        }`}
+                      >
                         {product.stock} uds
                       </span>
                     </div>
@@ -603,7 +1013,11 @@ export function PosTerminal({
                     type="button"
                     disabled={product.stock <= 0}
                     onClick={() => addToCart(product)}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] bg-white p-3 text-left shadow-xs transition-all hover:border-[#E11D62] active:scale-[0.99] disabled:opacity-45"
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl border bg-white p-3 text-left shadow-xs transition-all active:scale-[0.99] disabled:opacity-45 ${
+                      inCart > 0
+                        ? "border-[#E11D62] bg-[#FFF0F4]/25"
+                        : "border-[#E4E4E7] hover:border-[#E11D62]"
+                    }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <img
@@ -621,13 +1035,13 @@ export function PosTerminal({
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2.5">
-                      <span className="text-sm font-extrabold text-[#E11D62]">
+                      <span className="tabular-nums text-sm font-extrabold text-[#E11D62]">
                         {financialCalculatorService.formatMXN(
                           Number(product.sale_price)
                         )}
                       </span>
                       {inCart > 0 && (
-                        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-[#E11D62] px-1.5 text-xs font-extrabold text-white">
+                        <span className="tabular-nums flex h-6 min-w-6 items-center justify-center rounded-full bg-[#E11D62] px-1.5 text-xs font-extrabold text-white">
                           {inCart}
                         </span>
                       )}
@@ -643,7 +1057,7 @@ export function PosTerminal({
               <button
                 type="button"
                 onClick={handleOpenCheckout}
-                className="flex w-full items-center justify-between rounded-2xl bg-[#18181B] px-5 py-4 text-white shadow-2xl ring-2 ring-[#E11D62]"
+                className="flex w-full items-center justify-between rounded-2xl bg-[#18181B] px-4 py-3.5 text-white shadow-2xl ring-2 ring-[#E11D62] transition-transform active:scale-[0.99] sm:px-5 sm:py-4"
               >
                 <div className="flex items-center gap-3">
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E11D62]">
@@ -653,13 +1067,13 @@ export function PosTerminal({
                     <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                       {cartCount} {cartCount === 1 ? "artículo" : "artículos"}
                     </p>
-                    <p className="text-xl font-extrabold">
+                    <p className="tabular-nums text-xl font-extrabold">
                       {financialCalculatorService.formatMXN(cartTotal)}
                     </p>
                   </div>
                 </div>
                 <span className="rounded-xl bg-[#FF2E5B] px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-white">
-                  Cobrar
+                  Cobrar ahora
                 </span>
               </button>
             </div>
@@ -667,92 +1081,126 @@ export function PosTerminal({
         </div>
       )}
 
-      {/* TAB 2: APARTADOS */}
+      {/* =================================================================== */}
+      {/* TAB 2: APARTADOS                                                    */}
+      {/* =================================================================== */}
       {activeTab === "apartados" && (
         <div className="space-y-3">
           {activeLayaways.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-white p-12 text-center text-sm text-[#52525B]">
-              No hay apartados pendientes de liquidar.
+            <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-white p-10 text-center text-sm text-[#52525B]">
+              <ReceiptText className="mx-auto mb-2 h-7 w-7 text-zinc-400" />
+              <p className="font-bold text-[#18181B]">
+                Sin apartados pendientes
+              </p>
+              <p className="mt-1 text-xs">
+                Para crear un apartado, elige productos en{" "}
+                <strong>Vender</strong> y selecciona <strong>Apartado</strong>{" "}
+                al cobrar.
+              </p>
             </div>
           ) : (
-            activeLayaways.map((sale) => (
-              <div
-                key={sale.id}
-                className="rounded-2xl border border-[#E4E4E7] bg-white p-5 shadow-xs"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-lg font-extrabold text-[#18181B]">
-                        {sale.folio}
-                      </span>
-                      <Badge variant="warning">Apartado</Badge>
-                    </div>
-                    <p className="mt-1 text-sm font-bold text-[#18181B]">
-                      {sale.customer_name} ·{" "}
-                      <span className="font-normal text-[#52525B]">
-                        {sale.customer_phone || "Sin teléfono"}
-                      </span>
-                    </p>
-                    {sale.due_date && (
-                      <p className="mt-0.5 text-xs text-[#52525B]">
-                        Fecha límite: <strong>{sale.due_date}</strong>
+            activeLayaways.map((sale) => {
+              const total = Number(sale.total_amount) || 1;
+              const paid = Number(sale.amount_paid) || 0;
+              const percentPaid = Math.min(
+                100,
+                Math.round((paid / total) * 100)
+              );
+
+              return (
+                <div
+                  key={sale.id}
+                  className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-base font-extrabold text-[#18181B] sm:text-lg">
+                          {sale.folio}
+                        </span>
+                        <Badge variant="warning">Apartado</Badge>
+                      </div>
+                      <p className="mt-1 text-sm font-bold text-[#18181B]">
+                        {sale.customer_name} ·{" "}
+                        <span className="font-normal text-[#52525B]">
+                          {sale.customer_phone || "Sin teléfono"}
+                        </span>
                       </p>
-                    )}
+                      {sale.due_date && (
+                        <p className="mt-0.5 text-xs text-[#52525B]">
+                          Fecha límite: <strong>{sale.due_date}</strong>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="text-right">
+                      <p className="text-[11px] font-semibold text-[#52525B]">
+                        Falta por pagar
+                      </p>
+                      <p className="tabular-nums text-xl font-extrabold text-[#E11D62]">
+                        {financialCalculatorService.formatMXN(
+                          Number(sale.balance_due)
+                        )}
+                      </p>
+                      <p className="tabular-nums text-[11px] text-emerald-700">
+                        Abonado: {financialCalculatorService.formatMXN(paid)} de{" "}
+                        {financialCalculatorService.formatMXN(total)}
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="text-right">
-                    <p className="text-xs text-[#52525B]">Saldo pendiente</p>
-                    <p className="text-xl font-extrabold text-[#E11D62]">
-                      {financialCalculatorService.formatMXN(
-                        Number(sale.balance_due)
-                      )}
-                    </p>
-                    <p className="text-[11px] text-emerald-700">
-                      Abonado:{" "}
-                      {financialCalculatorService.formatMXN(
-                        Number(sale.amount_paid)
-                      )}{" "}
-                      de{" "}
-                      {financialCalculatorService.formatMXN(
-                        Number(sale.total_amount)
-                      )}
-                    </p>
+                  {/* Barra visual de avance del apartado */}
+                  <div className="mt-3">
+                    <div className="mb-1 flex justify-between text-[10px] font-bold text-[#52525B]">
+                      <span>Avance de pago</span>
+                      <span className="tabular-nums text-emerald-700">
+                        {percentPaid}%
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#F4F4F5]">
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all"
+                        style={{ width: `${percentPaid}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-[#F4F4F5] pt-3.5">
+                    <Button
+                      size="sm"
+                      className="flex-1 sm:flex-none"
+                      onClick={() => {
+                        setPaymentSale(sale);
+                        setAbonoAmount(String(sale.balance_due));
+                      }}
+                    >
+                      <Wallet className="h-3.5 w-3.5" />
+                      <span>Cobrar abono</span>
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleRequestCancelSale(sale)}
+                    >
+                      <Ban className="h-3.5 w-3.5 text-red-600" />
+                      <span>Cancelar (PIN)</span>
+                    </Button>
                   </div>
                 </div>
-
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-[#F4F4F5] pt-4">
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setPaymentSale(sale);
-                      setAbonoAmount(String(sale.balance_due));
-                    }}
-                  >
-                    <Wallet className="h-3.5 w-3.5" />
-                    <span>Registrar abono</span>
-                  </Button>
-
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleRequestCancelSale(sale)}
-                  >
-                    <Ban className="h-3.5 w-3.5 text-red-600" />
-                    <span>Cancelar (PIN Admin)</span>
-                  </Button>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}
 
-      {/* TAB 3: HISTORIAL */}
+      {/* =================================================================== */}
+      {/* TAB 3: HISTORIAL DE VENTAS                                          */}
+      {/* =================================================================== */}
       {activeTab === "historial" && (
         <div className="space-y-3">
           {sales.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-white p-12 text-center text-sm text-[#52525B]">
+            <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-white p-10 text-center text-sm text-[#52525B]">
               Aún no hay ventas registradas en el Punto de Venta.
             </div>
           ) : (
@@ -796,12 +1244,12 @@ export function PosTerminal({
 
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <p className="text-base font-extrabold text-[#18181B]">
+                      <p className="tabular-nums text-base font-extrabold text-[#18181B]">
                         {financialCalculatorService.formatMXN(
                           Number(sale.total_amount)
                         )}
                       </p>
-                      <p className="text-[11px] text-[#52525B]">
+                      <p className="tabular-nums text-[11px] text-[#52525B]">
                         Cobrado:{" "}
                         {financialCalculatorService.formatMXN(
                           Number(sale.amount_paid)
@@ -827,7 +1275,238 @@ export function PosTerminal({
         </div>
       )}
 
-      {/* MODAL DE COBRO POS */}
+      {/* =================================================================== */}
+      {/* TAB 4: CAJA, GASTOS Y CORTE (UNIFICADO)                             */}
+      {/* =================================================================== */}
+      {activeTab === "caja" && (
+        <div className="space-y-4">
+          {/* Resumen visual en vivo del turno */}
+          <section className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-fluid-section font-extrabold text-[#18181B]">
+                  Estado de tu Caja Hoy
+                </h2>
+                <p className="text-xs text-[#52525B]">
+                  Turno abierto el{" "}
+                  <strong className="text-[#18181B]">
+                    {new Date(currentShift.opened_at).toLocaleString("es-MX")}
+                  </strong>
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#F8F9FA] px-3 py-1 text-[11px] font-bold text-[#52525B]">
+                <Clock className="h-3.5 w-3.5 text-[#E11D62]" />
+                <span>{liveShiftTotals.salesCount} operaciones</span>
+              </span>
+            </div>
+
+            {/* Ecuación visual fácil de entender */}
+            <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-5">
+              <div className="rounded-xl bg-[#F8F9FA] p-3.5">
+                <p className="text-[11px] font-bold text-[#52525B]">
+                  Fondo Inicial
+                </p>
+                <p className="text-fluid-kpi mt-1 font-extrabold text-[#18181B]">
+                  {financialCalculatorService.formatMXN(
+                    Number(currentShift.opening_cash)
+                  )}
+                </p>
+              </div>
+              <div className="rounded-xl bg-emerald-50/70 p-3.5">
+                <p className="text-[11px] font-bold text-emerald-700">
+                  + Ventas Efectivo
+                </p>
+                <p className="text-fluid-kpi mt-1 font-extrabold text-emerald-700">
+                  {financialCalculatorService.formatMXN(
+                    liveShiftTotals.cashSales
+                  )}
+                </p>
+              </div>
+              <div className="rounded-xl bg-red-50/70 p-3.5">
+                <p className="text-[11px] font-bold text-red-600">
+                  - Gastos Efectivo
+                </p>
+                <p className="text-fluid-kpi mt-1 font-extrabold text-red-600">
+                  {financialCalculatorService.formatMXN(
+                    liveShiftTotals.cashExpenses
+                  )}
+                </p>
+              </div>
+              <div className="rounded-xl border-2 border-[#FECDD8] bg-[#FFF0F4] p-3.5">
+                <p className="text-[11px] font-extrabold text-[#E11D62]">
+                  = Debe haber en Caja
+                </p>
+                <p className="text-fluid-kpi mt-1 font-extrabold text-[#18181B]">
+                  {financialCalculatorService.formatMXN(
+                    liveShiftTotals.expectedCash
+                  )}
+                </p>
+              </div>
+              <div className="col-span-2 rounded-xl bg-[#F8F9FA] p-3.5 lg:col-span-1">
+                <p className="text-[11px] font-bold text-[#52525B]">
+                  Tarjeta / Transf.
+                </p>
+                <p className="text-fluid-kpi mt-1 font-extrabold text-[#18181B]">
+                  {financialCalculatorService.formatMXN(
+                    liveShiftTotals.cardSales + liveShiftTotals.transferSales
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {/* Acciones principales de Caja */}
+            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                onClick={() => setIsExpenseModalOpen(true)}
+                className="w-full"
+              >
+                <ArrowDownCircle className="h-4 w-4 text-[#E11D62]" />
+                <span>Registrar Gasto / Salida</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                onClick={() => setIsCloseShiftModalOpen(true)}
+                className="w-full"
+              >
+                <Lock className="h-4 w-4 text-[#FF6B8B]" />
+                <span>Realizar Corte y Cerrar Caja</span>
+              </Button>
+            </div>
+          </section>
+
+          {/* Gastos del turno y recientes */}
+          <section className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-6">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-extrabold text-[#18181B]">
+                  Salidas de Dinero y Gastos
+                </h3>
+                <p className="text-xs text-[#52525B]">
+                  {currentShiftMovements.length} registrada(s) en este turno
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setIsExpenseModalOpen(true)}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Nuevo gasto</span>
+              </Button>
+            </div>
+
+            {movements.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-[#E4E4E7] py-6 text-center text-xs text-[#52525B]">
+                No hay salidas de dinero registradas todavía.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {movements.slice(0, 8).map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F8F9FA] px-3.5 py-2.5 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-[#18181B]">{m.concept}</p>
+                      <p className="text-[11px] text-[#52525B]">
+                        {CASH_MOVEMENT_CATEGORY_LABELS[m.category]} ·{" "}
+                        <span className="capitalize">{m.payment_method}</span> ·{" "}
+                        {m.staff_name}
+                      </p>
+                    </div>
+                    <span className="tabular-nums text-sm font-extrabold text-red-600">
+                      -{financialCalculatorService.formatMXN(Number(m.amount))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Historial de Cortes de Caja */}
+          <section className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-6">
+            <div className="mb-3 flex items-center gap-2">
+              <Wallet className="h-4 w-4 text-[#E11D62]" />
+              <h3 className="text-base font-extrabold text-[#18181B]">
+                Historial de Cortes de Caja
+              </h3>
+            </div>
+
+            {closedShifts.length === 0 ? (
+              <p className="py-6 text-center text-xs text-[#52525B]">
+                Aún no se han cerrado cortes de caja.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {closedShifts.slice(0, 10).map((shift) => {
+                  const diff = Number(shift.difference_amount ?? 0);
+                  return (
+                    <div
+                      key={shift.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] p-3.5 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-[#18181B]">
+                          Corte de {shift.staff_name}
+                        </p>
+                        <p className="text-[11px] text-[#52525B]">
+                          Cerrado:{" "}
+                          {shift.closed_at
+                            ? new Date(shift.closed_at).toLocaleString("es-MX")
+                            : "—"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="text-right">
+                          <p className="tabular-nums text-[#52525B]">
+                            Esperado:{" "}
+                            <strong className="text-[#18181B]">
+                              {financialCalculatorService.formatMXN(
+                                Number(shift.expected_cash)
+                              )}
+                            </strong>
+                          </p>
+                          <p className="tabular-nums text-[#52525B]">
+                            Contado:{" "}
+                            <strong className="text-[#18181B]">
+                              {financialCalculatorService.formatMXN(
+                                Number(shift.counted_cash ?? 0)
+                              )}
+                            </strong>
+                          </p>
+                        </div>
+                        <Badge
+                          variant={
+                            diff === 0
+                              ? "success"
+                              : diff > 0
+                                ? "warning"
+                                : "danger"
+                          }
+                        >
+                          {diff === 0
+                            ? "Cuadrado"
+                            : `${diff > 0 ? "+" : ""}${financialCalculatorService.formatMXN(diff)}`}
+                        </Badge>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL DE COBRO POS                                                  */}
+      {/* =================================================================== */}
       {isCheckoutOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/70 backdrop-blur-xs sm:items-center sm:p-4">
           <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6">
@@ -855,7 +1534,7 @@ export function PosTerminal({
                       <p className="truncate font-bold text-[#18181B]">
                         {item.product.name}
                       </p>
-                      <p className="text-[#52525B]">
+                      <p className="tabular-nums text-[#52525B]">
                         {financialCalculatorService.formatMXN(
                           Number(item.product.sale_price)
                         )}{" "}
@@ -868,11 +1547,11 @@ export function PosTerminal({
                         onClick={() =>
                           updateCartQty(item.product.id, item.quantity - 1)
                         }
-                        className="rounded-md border border-[#E4E4E7] bg-white p-1"
+                        className="rounded-md border border-[#E4E4E7] bg-white p-1.5"
                       >
                         <Minus className="h-3 w-3" />
                       </button>
-                      <span className="w-5 text-center font-bold">
+                      <span className="tabular-nums w-5 text-center font-bold">
                         {item.quantity}
                       </span>
                       <button
@@ -880,7 +1559,7 @@ export function PosTerminal({
                         onClick={() =>
                           updateCartQty(item.product.id, item.quantity + 1)
                         }
-                        className="rounded-md border border-[#E4E4E7] bg-white p-1"
+                        className="rounded-md border border-[#E4E4E7] bg-white p-1.5"
                       >
                         <Plus className="h-3 w-3" />
                       </button>
@@ -958,16 +1637,17 @@ export function PosTerminal({
                   </label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     min={minimumLayawayDeposit}
                     max={cartTotal}
                     value={layawayDeposit}
                     onChange={(e) => setLayawayDeposit(e.target.value)}
-                    className="mt-1.5 w-full rounded-lg border border-[#FECDD8] bg-white px-3 py-2 text-base font-extrabold text-[#18181B]"
+                    className="tabular-nums mt-1.5 w-full rounded-lg border border-[#FECDD8] bg-white px-3 py-2 text-base font-extrabold text-[#18181B]"
                   />
                   <p className="mt-1.5 text-[11px] text-[#52525B]">
                     Restará por pagar:{" "}
-                    <strong>
+                    <strong className="tabular-nums">
                       {financialCalculatorService.formatMXN(
                         Math.max(0, cartTotal - (Number(layawayDeposit) || 0))
                       )}
@@ -1003,18 +1683,19 @@ export function PosTerminal({
                     </label>
                     <input
                       type="number"
+                      inputMode="decimal"
                       step="0.01"
                       value={cashReceived}
                       onChange={(e) => setCashReceived(e.target.value)}
                       placeholder={String(effectiveAmountToPay)}
-                      className="mt-1 w-full rounded-lg border border-[#E4E4E7] bg-white px-3 py-2 text-sm font-bold"
+                      className="tabular-nums mt-1 w-full rounded-lg border border-[#E4E4E7] bg-white px-3 py-2 text-sm font-bold"
                     />
                   </div>
                   <div className="flex flex-col justify-center text-right">
                     <span className="text-[11px] font-bold text-[#52525B]">
                       Cambio a entregar
                     </span>
-                    <span className="text-xl font-extrabold text-emerald-600">
+                    <span className="tabular-nums text-xl font-extrabold text-emerald-600">
                       {financialCalculatorService.formatMXN(cashChange)}
                     </span>
                   </div>
@@ -1025,7 +1706,7 @@ export function PosTerminal({
                 <span className="text-sm font-bold text-[#52525B]">
                   Total a cobrar ahora:
                 </span>
-                <span className="text-2xl font-extrabold text-[#E11D62]">
+                <span className="tabular-nums text-2xl font-extrabold text-[#E11D62]">
                   {financialCalculatorService.formatMXN(effectiveAmountToPay)}
                 </span>
               </div>
@@ -1043,7 +1724,9 @@ export function PosTerminal({
         </div>
       )}
 
-      {/* MODAL DE ABONO A APARTADO */}
+      {/* =================================================================== */}
+      {/* MODAL DE ABONO A APARTADO                                           */}
+      {/* =================================================================== */}
       {paymentSale && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/70 backdrop-blur-xs sm:items-center sm:p-4">
           <div className="w-full max-w-md rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-2xl">
@@ -1062,7 +1745,7 @@ export function PosTerminal({
 
             <p className="mt-1 text-xs text-[#52525B]">
               Saldo restante:{" "}
-              <strong className="text-[#E11D62]">
+              <strong className="tabular-nums text-[#E11D62]">
                 {financialCalculatorService.formatMXN(
                   Number(paymentSale.balance_due)
                 )}
@@ -1076,12 +1759,13 @@ export function PosTerminal({
                 </label>
                 <input
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="1"
                   max={paymentSale.balance_due}
                   value={abonoAmount}
                   onChange={(e) => setAbonoAmount(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#E4E4E7] px-3.5 py-2.5 text-lg font-extrabold text-[#18181B]"
+                  className="tabular-nums mt-1 w-full rounded-lg border border-[#E4E4E7] px-3.5 py-2.5 text-lg font-extrabold text-[#18181B]"
                 />
               </div>
 
@@ -1112,6 +1796,29 @@ export function PosTerminal({
             </div>
           </div>
         </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL DE CORTE DE CAJA PROFESIONAL                                  */}
+      {/* =================================================================== */}
+      {isCloseShiftModalOpen && (
+        <PosCashCloseModal
+          openShift={currentShift}
+          totals={liveShiftTotals}
+          onClose={() => setIsCloseShiftModalOpen(false)}
+          onShiftClosed={handleShiftClosed}
+        />
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL DE GASTO / SALIDA DE DINERO                                   */}
+      {/* =================================================================== */}
+      {isExpenseModalOpen && (
+        <PosExpenseModal
+          openShiftId={currentShift.id}
+          onClose={() => setIsExpenseModalOpen(false)}
+          onExpenseCreated={handleExpenseCreated}
+        />
       )}
     </div>
   );

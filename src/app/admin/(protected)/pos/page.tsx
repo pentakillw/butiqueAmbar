@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { PosTerminal } from "@/components/admin/pos-terminal";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { PosRepository } from "@/repositories/pos.repository";
@@ -10,19 +11,21 @@ export default async function AdminPosPage() {
   const productRepository = new ProductRepository(supabase);
   const posRepository = new PosRepository(supabase);
 
-  const [products, sales, shifts] = await Promise.all([
+  const [products, sales, shifts, movements] = await Promise.all([
     productRepository.findAllAdmin(),
     posRepository.findPosSalesWithDetails(),
     posRepository.findShifts(),
+    posRepository.findCashMovements(),
   ]);
 
-  const openShift = shifts.find((shift) => shift.status === "abierto") ?? null;
-
   return (
-    <PosTerminal
-      initialProducts={products}
-      initialSales={sales}
-      openShift={openShift}
-    />
+    <Suspense fallback={null}>
+      <PosTerminal
+        initialProducts={products}
+        initialSales={sales}
+        initialShifts={shifts}
+        initialMovements={movements}
+      />
+    </Suspense>
   );
 }

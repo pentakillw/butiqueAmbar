@@ -74,10 +74,10 @@ export default async function AdminDashboardPage() {
     <div className="space-y-8">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D62]">
+          <p className="text-fluid-eyebrow font-bold uppercase text-[#E11D62]">
             Resumen Ejecutivo
           </p>
-          <h1 className="mt-1 text-3xl font-extrabold text-[#18181B] sm:text-4xl">
+          <h1 className="text-fluid-title mt-1 font-extrabold text-[#18181B]">
             Dashboard Financiero
           </h1>
         </div>
@@ -107,7 +107,7 @@ export default async function AdminDashboardPage() {
                   <Icon className="h-4 w-4" />
                 </span>
               </div>
-              <p className="mt-4 text-2xl font-extrabold text-[#18181B] sm:text-3xl">
+              <p className="text-fluid-kpi mt-4 font-extrabold text-[#18181B]">
                 {card.value}
               </p>
               <p className="mt-2 text-xs text-[#52525B]">{card.subtitle}</p>
