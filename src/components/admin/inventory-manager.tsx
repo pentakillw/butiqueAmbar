@@ -9,8 +9,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ProductPhotoStudio } from "@/components/admin/product-photo-studio";
 import {
   ViewModeToggle,
@@ -67,6 +67,7 @@ const EMPTY_FORM: ProductFormState = {
 
 export function InventoryManager({ initialProducts }: InventoryManagerProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [products, setProducts] = useState<Product[]>([...initialProducts]);
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState<AdminViewMode>("cards");
@@ -102,13 +103,26 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
     );
   }, [products, search]);
 
-  const openCreateModal = () => {
+  const openCreateModal = useCallback(() => {
     setEditingProduct(null);
     setForm(EMPTY_FORM);
     setImageFile(null);
     setErrorMessage(null);
     setIsModalOpen(true);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (searchParams.get("action") === "nuevo") {
+      openCreateModal();
+    }
+  }, [searchParams, openCreateModal]);
+
+  useEffect(() => {
+    const handleNewItem = () => openCreateModal();
+    window.addEventListener("ambar:inventory-new", handleNewItem);
+    return () =>
+      window.removeEventListener("ambar:inventory-new", handleNewItem);
+  }, [openCreateModal]);
 
   const openEditModal = (product: Product) => {
     setEditingProduct(product);

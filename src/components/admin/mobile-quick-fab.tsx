@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowDownCircle,
   Lock,
+  PackagePlus,
   Plus,
   ReceiptText,
   ShoppingBag,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useStaffSession } from "@/components/admin/staff-session-context";
 
 interface MobileQuickFabProps {
   readonly initialHasOpenShift: boolean;
@@ -28,6 +30,7 @@ interface QuickActionItem {
 export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { hasPermission } = useStaffSession();
 
   const [isOpen, setIsOpen] = useState(false);
   const [hasOpenShift, setHasOpenShift] = useState(initialHasOpenShift);
@@ -85,6 +88,24 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
       accentClass: "bg-[#E11D62] text-white",
       onClick: () => triggerPosAction({ tab: "vender" }),
     },
+    ...(hasPermission("can_manage_inventory")
+      ? [
+          {
+            id: "nuevo-articulo",
+            label: "Nuevo artículo",
+            icon: PackagePlus,
+            accentClass: "bg-[#FFF0F4] text-[#E11D62]",
+            onClick: () => {
+              setIsOpen(false);
+              if (pathname.startsWith("/admin/inventario")) {
+                window.dispatchEvent(new CustomEvent("ambar:inventory-new"));
+              } else {
+                router.push("/admin/inventario?action=nuevo");
+              }
+            },
+          },
+        ]
+      : []),
     {
       id: "corte",
       label: hasOpenShift ? "Corte de caja" : "Abrir caja",
