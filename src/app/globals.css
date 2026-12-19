@@ -121,3 +121,42 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Impresión térmica unificada 58mm / 80mm para tickets POS */
+@media print {
+  @page {
+    margin: 0;
+    size: auto;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .pos-thermal-ticket,
+  .pos-thermal-ticket * {
+    visibility: visible;
+  }
+
+  .pos-thermal-ticket {
+    position: fixed;
+    left: 0;
+    top: 0;
+    margin: 0 !important;
+    padding: 4mm !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .pos-thermal-ticket[data-paper-width="58mm"] {
+    width: 58mm !important;
+    font-size: 10px !important;
+  }
+
+  .pos-thermal-ticket[data-paper-width="80mm"] {
+    width: 80mm !important;
+    font-size: 11px !important;
+  }
+}

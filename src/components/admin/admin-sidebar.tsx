@@ -51,6 +51,13 @@ const NAV_SECTIONS: readonly NavSection[] = [
         icon: Store,
       },
       {
+        href: "/admin/pos/checkout",
+        label: "Checkout Point Smart 2",
+        shortLabel: "Point",
+        description: "Multipago, Point Smart 2, tickets 58/80mm y corte",
+        icon: ReceiptText,
+      },
+      {
         href: "/admin/pedidos",
         label: "Pedidos Web",
         shortLabel: "Pedidos",
@@ -150,8 +157,8 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
             {section.items.map((item) => {
               const Icon = item.icon;
               const isActive =
-                item.href === "/admin"
-                  ? pathname === "/admin"
+                item.href === "/admin" || item.href === "/admin/pos"
+                  ? pathname === item.href
                   : pathname.startsWith(item.href);
 
               return (
