@@ -2,12 +2,12 @@
 
 import {
   AlertCircle,
+  ArrowLeft,
   Calculator,
   Pencil,
   Plus,
   Search,
   Trash2,
-  X,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
@@ -71,7 +71,7 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
   const [products, setProducts] = useState<Product[]>([...initialProducts]);
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState<AdminViewMode>("cards");
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [form, setForm] = useState<ProductFormState>(EMPTY_FORM);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -103,28 +103,45 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
     );
   }, [products, search]);
 
-  const openCreateModal = useCallback(() => {
+  const closeForm = useCallback(() => {
+    setIsFormOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const openCreateForm = useCallback(() => {
     setEditingProduct(null);
     setForm(EMPTY_FORM);
     setImageFile(null);
     setErrorMessage(null);
-    setIsModalOpen(true);
+    setIsFormOpen(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
   useEffect(() => {
-    if (searchParams.get("action") === "nuevo") {
-      openCreateModal();
-    }
-  }, [searchParams, openCreateModal]);
+    window.dispatchEvent(
+      new CustomEvent("ambar:form-open", { detail: { open: isFormOpen } })
+    );
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent("ambar:form-open", { detail: { open: false } })
+      );
+    };
+  }, [isFormOpen]);
 
   useEffect(() => {
-    const handleNewItem = () => openCreateModal();
+    if (searchParams.get("action") === "nuevo") {
+      openCreateForm();
+    }
+  }, [searchParams, openCreateForm]);
+
+  useEffect(() => {
+    const handleNewItem = () => openCreateForm();
     window.addEventListener("ambar:inventory-new", handleNewItem);
     return () =>
       window.removeEventListener("ambar:inventory-new", handleNewItem);
-  }, [openCreateModal]);
+  }, [openCreateForm]);
 
-  const openEditModal = (product: Product) => {
+  const openEditForm = (product: Product) => {
     setEditingProduct(product);
     setForm({
       sku: product.sku,
@@ -142,7 +159,8 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
     });
     setImageFile(null);
     setErrorMessage(null);
-    setIsModalOpen(true);
+    setIsFormOpen(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const createService = () => {
@@ -196,7 +214,7 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
         setProducts((prev) => [created, ...prev]);
       }
 
-      setIsModalOpen(false);
+      closeForm();
       router.refresh();
     } catch (error) {
       setErrorMessage(
@@ -229,6 +247,334 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
     }
   };
 
+  if (isFormOpen) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <div className="flex flex-col gap-3">
+          <button
+            type="button"
+            onClick={closeForm}
+            className="inline-flex w-fit items-center gap-2 rounded-full border border-[#E4E4E7] bg-white px-4 py-2 text-xs font-bold text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Volver al inventario</span>
+          </button>
+
+          <div>
+            <p className="text-fluid-eyebrow font-bold uppercase text-[#E11D62]">
+              Catálogo y Rentabilidad
+            </p>
+            <h1 className="text-fluid-title mt-1 font-extrabold text-[#18181B]">
+              {editingProduct ? "Editar artículo" : "Nuevo artículo"}
+            </h1>
+            <p className="mt-1 text-xs text-[#52525B]">
+              Completa los datos para calcular la rentabilidad en vivo.
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-5 rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-6"
+        >
+          {errorMessage && (
+            <div className="flex items-start gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#B91C1C]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                Nombre del producto *
+              </label>
+              <input
+                type="text"
+                required
+                value={form.name}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, name: event.target.value }))
+                }
+                placeholder="Ej. Vestido Lino Arena"
+                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                SKU *
+              </label>
+              <input
+                type="text"
+                required
+                value={form.sku}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, sku: event.target.value }))
+                }
+                placeholder="Ej. AMB-ROP-001"
+                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base uppercase text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                Categoría *
+              </label>
+              <select
+                value={form.category}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    category: event.target.value as ProductCategory,
+                  }))
+                }
+                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+              >
+                {PRODUCT_CATEGORIES.map((category) => (
+                  <option key={category.value} value={category.value}>
+                    {category.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                Stock actual *
+              </label>
+              <input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                required
+                value={form.stock}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    stock: event.target.value,
+                  }))
+                }
+                className="tabular-nums w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                Etiqueta promo
+              </label>
+              <input
+                type="text"
+                value={form.promo_badge}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    promo_badge: event.target.value,
+                  }))
+                }
+                placeholder="Ej. 2x1, Nuevo, -20%"
+                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+              Descripción
+            </label>
+            <textarea
+              rows={3}
+              value={form.description}
+              onChange={(event) =>
+                setForm((prev) => ({
+                  ...prev,
+                  description: event.target.value,
+                }))
+              }
+              placeholder="Materiales, tallas, notas olfativas o detalles de la pieza..."
+              className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+            />
+          </div>
+
+          {/* Campos financieros */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                Costo inversión ($) *
+              </label>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                required
+                value={form.cost_price}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    cost_price: event.target.value,
+                  }))
+                }
+                placeholder="0.00"
+                className="tabular-nums w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                Precio venta ($) *
+              </label>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                required
+                value={form.sale_price}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    sale_price: event.target.value,
+                  }))
+                }
+                placeholder="0.00"
+                className="tabular-nums w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                Tipo comisión
+              </label>
+              <select
+                value={form.commission_type}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    commission_type: event.target.value as CommissionType,
+                  }))
+                }
+                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+              >
+                <option value="percentage">Porcentaje (%)</option>
+                <option value="fixed">Monto fijo ($)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                Valor comisión
+              </label>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={form.commission_value}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    commission_value: event.target.value,
+                  }))
+                }
+                className="tabular-nums w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+              />
+            </div>
+          </div>
+
+          {/* Panel de cálculo financiero en vivo */}
+          <div className="rounded-2xl border border-[#FECDD8] bg-[#F8F9FA] p-4">
+            <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#E11D62]">
+              <Calculator className="h-4 w-4" />
+              <span>Cálculo financiero en vivo (por prenda)</span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl bg-white p-3">
+                <p className="text-[11px] text-[#52525B]">Comisión ($)</p>
+                <p className="tabular-nums mt-1 text-base font-semibold text-[#18181B]">
+                  {financialCalculatorService.formatMXN(
+                    liveBreakdown.commissionAmount
+                  )}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white p-3">
+                <p className="text-[11px] text-[#52525B]">Ganancia Neta ($)</p>
+                <p
+                  className={`tabular-nums mt-1 text-base font-semibold ${
+                    liveBreakdown.isProfitable
+                      ? "text-[#059669]"
+                      : "text-[#DC2626]"
+                  }`}
+                >
+                  {financialCalculatorService.formatMXN(
+                    liveBreakdown.netProfit
+                  )}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white p-3">
+                <p className="text-[11px] text-[#52525B]">Margen Neto</p>
+                <p className="tabular-nums mt-1 text-base font-semibold text-[#18181B]">
+                  {liveBreakdown.netMarginPercent}%
+                </p>
+              </div>
+              <div className="rounded-xl bg-white p-3">
+                <p className="text-[11px] text-[#52525B]">ROI s/ Costo</p>
+                <p className="tabular-nums mt-1 text-base font-semibold text-[#18181B]">
+                  {liveBreakdown.roiPercent}%
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Estudio fotográfico con IA para quitar fondo y encuadrar */}
+          <ProductPhotoStudio
+            currentImageUrl={form.image_url || null}
+            onProcessedFile={setImageFile}
+          />
+
+          <div className="flex items-center">
+            <label className="flex items-center gap-2.5 text-sm font-medium text-[#18181B]">
+              <input
+                type="checkbox"
+                checked={form.is_active}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    is_active: event.target.checked,
+                  }))
+                }
+                className="h-4 w-4 accent-[#E11D62]"
+              />
+              <span>Visible en el catálogo público</span>
+            </label>
+          </div>
+
+          <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4E4E7] pt-5 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="w-full sm:w-auto"
+              onClick={closeForm}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              isLoading={isSaving}
+              size="lg"
+              className="w-full sm:w-auto"
+            >
+              {editingProduct ? "Guardar cambios" : "Guardar artículo"}
+            </Button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -241,7 +587,7 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
           </h1>
         </div>
 
-        <Button onClick={openCreateModal}>
+        <Button onClick={openCreateForm}>
           <Plus className="h-4 w-4" />
           <span>Nuevo producto</span>
         </Button>
@@ -361,7 +707,7 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => openEditModal(product)}
+                        onClick={() => openEditForm(product)}
                         className="inline-flex items-center gap-1 rounded-lg border border-[#E4E4E7] px-2.5 py-1.5 text-xs font-bold text-[#18181B] hover:border-[#E11D62] hover:text-[#E11D62]"
                       >
                         <Pencil className="h-3.5 w-3.5" />
@@ -503,7 +849,7 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => openEditModal(product)}
+                            onClick={() => openEditForm(product)}
                             aria-label={`Editar ${product.name}`}
                             className="rounded-lg border border-[#E4E4E7] p-2 text-[#52525B] hover:border-[#E11D62] hover:text-[#E11D62]"
                           >
@@ -527,326 +873,6 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
           </table>
         </div>
       </div>
-      )}
-
-      {/* Modal de creación / edición con cálculo financiero en vivo */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-white sm:items-center sm:bg-[#18181B]/60 sm:p-4 sm:backdrop-blur-xs">
-          <form
-            onSubmit={handleSubmit}
-            className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[92dvh] sm:max-w-2xl sm:overflow-hidden sm:rounded-3xl sm:border sm:border-[#E4E4E7] sm:shadow-2xl"
-          >
-            <div className="flex shrink-0 items-center justify-between border-b border-[#E4E4E7] bg-white px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-7 sm:pt-5">
-              <div>
-                <h2 className="text-fluid-section font-extrabold text-[#18181B]">
-                  {editingProduct ? "Editar artículo" : "Nuevo artículo"}
-                </h2>
-                <p className="text-xs text-[#52525B]">
-                  Completa los datos para calcular la rentabilidad en vivo.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E4E4E7] text-[#52525B] hover:text-[#18181B]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-7">
-              {errorMessage && (
-                <div className="flex items-start gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#B91C1C]">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Nombre del producto *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={form.name}
-                    onChange={(event) =>
-                      setForm((prev) => ({ ...prev, name: event.target.value }))
-                    }
-                    placeholder="Ej. Vestido Lino Arena"
-                    className="w-full rounded-xl border border-[#E4E4E7] px-3.5 py-2.5 text-sm focus:border-[#E11D62] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    SKU *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={form.sku}
-                    onChange={(event) =>
-                      setForm((prev) => ({ ...prev, sku: event.target.value }))
-                    }
-                    placeholder="Ej. AMB-ROP-001"
-                    className="w-full rounded-xl border border-[#E4E4E7] px-3.5 py-2.5 text-sm uppercase focus:border-[#E11D62] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Categoría *
-                  </label>
-                  <select
-                    value={form.category}
-                    onChange={(event) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        category: event.target.value as ProductCategory,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 text-sm focus:border-[#E11D62] focus:outline-none"
-                  >
-                    {PRODUCT_CATEGORIES.map((category) => (
-                      <option key={category.value} value={category.value}>
-                        {category.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Stock actual *
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    required
-                    value={form.stock}
-                    onChange={(event) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        stock: event.target.value,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-[#E4E4E7] px-3.5 py-2.5 text-sm focus:border-[#E11D62] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Etiqueta promo
-                  </label>
-                  <input
-                    type="text"
-                    value={form.promo_badge}
-                    onChange={(event) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        promo_badge: event.target.value,
-                      }))
-                    }
-                    placeholder="Ej. 2x1, Nuevo, -20%"
-                    className="w-full rounded-xl border border-[#E4E4E7] px-3.5 py-2.5 text-sm focus:border-[#E11D62] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                  Descripción
-                </label>
-                <textarea
-                  rows={2}
-                  value={form.description}
-                  onChange={(event) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      description: event.target.value,
-                    }))
-                  }
-                  placeholder="Materiales, tallas, notas olfativas o detalles de la pieza..."
-                  className="w-full rounded-xl border border-[#E4E4E7] px-3.5 py-2.5 text-sm focus:border-[#E11D62] focus:outline-none"
-                />
-              </div>
-
-              {/* Campos financieros */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Costo inversión ($) *
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    required
-                    value={form.cost_price}
-                    onChange={(event) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        cost_price: event.target.value,
-                      }))
-                    }
-                    placeholder="0.00"
-                    className="w-full rounded-xl border border-[#E4E4E7] px-3.5 py-2.5 text-sm focus:border-[#E11D62] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Precio venta ($) *
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    required
-                    value={form.sale_price}
-                    onChange={(event) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        sale_price: event.target.value,
-                      }))
-                    }
-                    placeholder="0.00"
-                    className="w-full rounded-xl border border-[#E4E4E7] px-3.5 py-2.5 text-sm focus:border-[#E11D62] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Tipo comisión
-                  </label>
-                  <select
-                    value={form.commission_type}
-                    onChange={(event) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        commission_type: event.target.value as CommissionType,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 text-sm focus:border-[#E11D62] focus:outline-none"
-                  >
-                    <option value="percentage">Porcentaje (%)</option>
-                    <option value="fixed">Monto fijo ($)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Valor comisión
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={form.commission_value}
-                    onChange={(event) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        commission_value: event.target.value,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-[#E4E4E7] px-3.5 py-2.5 text-sm focus:border-[#E11D62] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Panel de cálculo financiero en vivo */}
-              <div className="rounded-2xl border border-[#FECDD8] bg-[#F8F9FA] p-4">
-                <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#E11D62]">
-                  <Calculator className="h-4 w-4" />
-                  <span>Cálculo financiero en vivo (por prenda)</span>
-                </div>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="rounded-xl bg-white p-3">
-                    <p className="text-[11px] text-[#52525B]">Comisión ($)</p>
-                    <p className="mt-1 text-base font-semibold text-[#18181B]">
-                      {financialCalculatorService.formatMXN(
-                        liveBreakdown.commissionAmount
-                      )}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-white p-3">
-                    <p className="text-[11px] text-[#52525B]">
-                      Ganancia Neta ($)
-                    </p>
-                    <p
-                      className={`mt-1 text-base font-semibold ${
-                        liveBreakdown.isProfitable
-                          ? "text-[#059669]"
-                          : "text-[#DC2626]"
-                      }`}
-                    >
-                      {financialCalculatorService.formatMXN(
-                        liveBreakdown.netProfit
-                      )}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-white p-3">
-                    <p className="text-[11px] text-[#52525B]">Margen Neto</p>
-                    <p className="mt-1 text-base font-semibold text-[#18181B]">
-                      {liveBreakdown.netMarginPercent}%
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-white p-3">
-                    <p className="text-[11px] text-[#52525B]">ROI s/ Costo</p>
-                    <p className="mt-1 text-base font-semibold text-[#18181B]">
-                      {liveBreakdown.roiPercent}%
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Estudio fotográfico con IA para quitar fondo y encuadrar */}
-              <ProductPhotoStudio
-                currentImageUrl={form.image_url || null}
-                onProcessedFile={setImageFile}
-              />
-
-              <div className="flex items-center">
-                <label className="flex items-center gap-2.5 text-sm font-medium text-[#18181B]">
-                  <input
-                    type="checkbox"
-                    checked={form.is_active}
-                    onChange={(event) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        is_active: event.target.checked,
-                      }))
-                    }
-                    className="h-4 w-4 accent-[#E11D62]"
-                  />
-                  <span>Visible en el catálogo público</span>
-                </label>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 gap-2.5 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:justify-end sm:px-7 sm:py-4">
-              <Button
-                type="button"
-                variant="outline"
-                className="flex-1 sm:flex-none"
-                onClick={() => setIsModalOpen(false)}
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                isLoading={isSaving}
-                size="lg"
-                className="flex-[1.5] sm:flex-none"
-              >
-                {editingProduct ? "Guardar cambios" : "Guardar artículo"}
-              </Button>
-            </div>
-          </form>
-        </div>
       )}
     </div>
   );

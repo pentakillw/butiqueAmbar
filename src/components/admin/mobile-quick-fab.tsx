@@ -35,6 +35,7 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [hasOpenShift, setHasOpenShift] = useState(initialHasOpenShift);
   const [posCartCount, setPosCartCount] = useState(0);
+  const [isFormOpen, setIsFormOpen] = useState(false);
 
   useEffect(() => {
     const handlePosState = (event: Event) => {
@@ -50,12 +51,26 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
       }
     };
 
+    const handleFormOpen = (event: Event) => {
+      const customEvent = event as CustomEvent<{ open?: boolean }>;
+      const open = Boolean(customEvent.detail?.open);
+      setIsFormOpen(open);
+      if (open) {
+        setIsOpen(false);
+      }
+    };
+
     window.addEventListener("ambar:pos-state", handlePosState);
-    return () => window.removeEventListener("ambar:pos-state", handlePosState);
+    window.addEventListener("ambar:form-open", handleFormOpen);
+    return () => {
+      window.removeEventListener("ambar:pos-state", handlePosState);
+      window.removeEventListener("ambar:form-open", handleFormOpen);
+    };
   }, []);
 
   useEffect(() => {
     setIsOpen(false);
+    setIsFormOpen(false);
     if (!pathname.startsWith("/admin/pos")) {
       setPosCartCount(0);
     }
@@ -144,6 +159,10 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
 
   const isCartBarVisible =
     pathname.startsWith("/admin/pos") && posCartCount > 0;
+
+  if (isFormOpen) {
+    return null;
+  }
 
   return (
     <div className="lg:hidden">

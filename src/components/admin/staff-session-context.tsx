@@ -2,12 +2,12 @@
 
 import {
   AlertCircle,
+  ArrowLeft,
   Delete,
   Heart,
   Lock,
   ShieldAlert,
   ShieldCheck,
-  X,
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -252,6 +252,12 @@ export function StaffSessionProvider({
     }
   };
 
+  useEffect(() => {
+    if (approvalRequest) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [approvalRequest]);
+
   const value = useMemo<StaffSessionContextValue>(
     () => ({
       activeStaff,
@@ -416,107 +422,123 @@ export function StaffSessionProvider({
           </div>
         </div>
       ) : (
-        children
-      )}
-
-      {/* Modal de Seguridad Anti-Robo (Autorización con PIN de Administrador) */}
-      {approvalRequest && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/70 p-0 backdrop-blur-xs sm:items-center sm:p-4">
-          <div className="w-full max-w-md rounded-t-3xl border border-[#E4E4E7] bg-white p-6 shadow-2xl sm:rounded-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF0F4] text-[#E11D62]">
-                  {needsExternalAdminPin ? (
-                    <ShieldAlert className="h-5 w-5" />
-                  ) : (
-                    <ShieldCheck className="h-5 w-5" />
-                  )}
-                </span>
-                <div>
-                  <h3 className="text-lg font-extrabold text-[#18181B]">
-                    {approvalRequest.title}
-                  </h3>
-                  <p className="text-xs text-[#52525B]">
-                    {approvalRequest.description}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setApprovalRequest(null)}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-[#18181B]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {approvalError && (
-              <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{approvalError}</span>
-              </div>
-            )}
-
-            <div className="mt-5 space-y-4">
-              {approvalRequest.requireReason && (
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#52525B]">
-                    Motivo obligatorio *
-                  </label>
-                  <input
-                    type="text"
-                    value={approvalReason}
-                    onChange={(event) => setApprovalReason(event.target.value)}
-                    placeholder="Ej. Cliente cambió de talla / error de cobro"
-                    className="w-full rounded-lg border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-2.5 text-sm text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
-                  />
-                </div>
-              )}
-
-              {needsExternalAdminPin && (
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#E11D62]">
-                    PIN de Administrador requerido *
-                  </label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={approvalPin}
-                    onChange={(event) =>
-                      setApprovalPin(event.target.value.replace(/\D/g, ""))
-                    }
-                    placeholder="••••"
-                    className="w-full rounded-lg border border-[#FECDD8] bg-[#FFF0F4]/60 px-3.5 py-3 text-center text-xl font-extrabold tracking-[0.4em] text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
-                  />
-                  <p className="mt-1.5 text-[11px] text-[#52525B]">
-                    Esta acción quedará registrada en la bitácora de auditoría.
-                  </p>
-                </div>
-              )}
-
-              <div className="flex gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="flex-1"
-                  onClick={() => setApprovalRequest(null)}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  className="flex-1"
-                  isLoading={isApproving}
-                  onClick={handleApprovalConfirm}
-                >
-                  Autorizar y confirmar
-                </Button>
-              </div>
-            </div>
+        <>
+          <div className={approvalRequest ? "hidden" : undefined}>
+            {children}
           </div>
-        </div>
+
+          {/* Vista de Seguridad Anti-Robo a pantalla completa (sin modal) */}
+          {approvalRequest && (
+            <div className="min-h-screen bg-[#F8F9FA] px-4 py-6 sm:flex sm:items-center sm:justify-center sm:p-8">
+              <div className="mx-auto w-full max-w-md space-y-5">
+                <button
+                  type="button"
+                  onClick={() => setApprovalRequest(null)}
+                  className="inline-flex items-center gap-2 rounded-full border border-[#E4E4E7] bg-white px-4 py-2 text-xs font-bold text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Volver</span>
+                </button>
+
+                <div className="rounded-2xl border border-[#E4E4E7] bg-white p-5 shadow-xs sm:p-6">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF0F4] text-[#E11D62]">
+                      {needsExternalAdminPin ? (
+                        <ShieldAlert className="h-5 w-5" />
+                      ) : (
+                        <ShieldCheck className="h-5 w-5" />
+                      )}
+                    </span>
+                    <div>
+                      <p className="text-fluid-eyebrow font-extrabold uppercase text-[#E11D62]">
+                        Autorización Segura
+                      </p>
+                      <h2 className="mt-0.5 text-lg font-extrabold text-[#18181B]">
+                        {approvalRequest.title}
+                      </h2>
+                      <p className="mt-1 text-xs text-[#52525B]">
+                        {approvalRequest.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  {approvalError && (
+                    <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{approvalError}</span>
+                    </div>
+                  )}
+
+                  <div className="mt-5 space-y-4">
+                    {approvalRequest.requireReason && (
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#52525B]">
+                          Motivo obligatorio *
+                        </label>
+                        <input
+                          type="text"
+                          value={approvalReason}
+                          onChange={(event) =>
+                            setApprovalReason(event.target.value)
+                          }
+                          placeholder="Ej. Cliente cambió de talla / error de cobro"
+                          className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+                        />
+                      </div>
+                    )}
+
+                    {needsExternalAdminPin && (
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#E11D62]">
+                          PIN de Administrador requerido *
+                        </label>
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={approvalPin}
+                          onChange={(event) =>
+                            setApprovalPin(
+                              event.target.value.replace(/\D/g, "")
+                            )
+                          }
+                          placeholder="••••"
+                          className="w-full rounded-xl border border-[#FECDD8] bg-[#FFF0F4]/60 px-3.5 py-3 text-center text-xl font-extrabold tracking-[0.4em] text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
+                        />
+                        <p className="mt-1.5 text-xs text-[#52525B]">
+                          Esta acción quedará registrada en la bitácora de
+                          auditoría.
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4E4E7] pt-4 sm:flex-row">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="lg"
+                        className="w-full sm:flex-1"
+                        onClick={() => setApprovalRequest(null)}
+                      >
+                        Cancelar
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="lg"
+                        className="w-full sm:flex-1"
+                        isLoading={isApproving}
+                        onClick={handleApprovalConfirm}
+                      >
+                        Autorizar y confirmar
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </StaffSessionContext.Provider>
   );

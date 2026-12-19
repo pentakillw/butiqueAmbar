@@ -18,6 +18,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { AdminProfileMenu } from "@/components/admin/admin-profile-menu";
 import { useStaffSession } from "@/components/admin/staff-session-context";
+import { PwaInstallButton } from "@/components/pwa-install-button";
 import type { RolePermissionPreset } from "@/services/pos-security.service";
 
 interface AdminSidebarProps {
@@ -200,6 +201,7 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
         </div>
 
         <div className="flex items-center gap-2">
+          <PwaInstallButton variant="dark" compact />
           <AdminProfileMenu userEmail={userEmail} compact />
           <button
             type="button"

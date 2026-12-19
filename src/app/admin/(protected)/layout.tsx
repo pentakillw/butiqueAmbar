@@ -6,6 +6,7 @@ import { AdminProfileMenu } from "@/components/admin/admin-profile-menu";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { MobileQuickFab } from "@/components/admin/mobile-quick-fab";
 import { StaffSessionProvider } from "@/components/admin/staff-session-context";
+import { PwaInstallButton } from "@/components/pwa-install-button";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { PosRepository } from "@/repositories/pos.repository";
 
@@ -118,7 +119,10 @@ export default async function ProtectedAdminLayout({
                 Punto de Venta y Gestión · Boutique Ámbar
               </span>
             </div>
-            <AdminProfileMenu userEmail={user.email ?? "Administrador"} />
+            <div className="flex items-center gap-3">
+              <PwaInstallButton variant="dark" />
+              <AdminProfileMenu userEmail={user.email ?? "Administrador"} />
+            </div>
           </header>
 
           <main className="flex-1 p-4 pb-28 sm:p-8 lg:p-10 lg:pb-10">

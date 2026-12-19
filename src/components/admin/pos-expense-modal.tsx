@@ -2,6 +2,7 @@
 
 import {
   ArrowDownCircle,
+  ArrowLeft,
   Banknote,
   Building2,
   CreditCard,
@@ -9,7 +10,6 @@ import {
   Receipt,
   ShieldCheck,
   Wallet,
-  X,
   Zap,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -97,153 +97,155 @@ export function PosExpenseModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-white sm:items-center sm:bg-[#18181B]/75 sm:p-4 sm:backdrop-blur-xs">
+    <div className="mx-auto max-w-2xl space-y-5">
+      <div className="flex flex-col gap-3">
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex w-fit items-center gap-2 rounded-full border border-[#E4E4E7] bg-white px-4 py-2 text-xs font-bold text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Volver al POS</span>
+        </button>
+
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF0F4] text-[#E11D62]">
+            <ArrowDownCircle className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-fluid-eyebrow font-extrabold uppercase text-[#E11D62]">
+              Control de Caja
+            </p>
+            <h1 className="text-fluid-title font-extrabold text-[#18181B]">
+              Registrar Gasto / Salida
+            </h1>
+          </div>
+        </div>
+      </div>
+
       <form
         onSubmit={handleSubmit}
-        className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl"
+        className="space-y-5 rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-6"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-[#E4E4E7] bg-white px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF0F4] text-[#E11D62]">
-              <ArrowDownCircle className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#E11D62]">
-                Control de Caja
-              </p>
-              <h2 className="text-fluid-section font-extrabold text-[#18181B]">
-                Registrar Gasto / Salida
-              </h2>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar ventana"
-            className="rounded-xl p-2 text-zinc-400 hover:bg-zinc-100 hover:text-[#18181B]"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
-          {/* Categoría en botones táctiles */}
-          <div>
-            <label className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
-              1. ¿En qué se gastó?
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {EXPENSE_CATEGORIES.map((item) => {
-                const Icon = item.icon;
-                const active = category === item.value;
-                return (
-                  <button
-                    key={item.value}
-                    type="button"
-                    onClick={() => setCategory(item.value)}
-                    className={`flex flex-col items-center justify-center gap-1 rounded-xl border py-2.5 text-xs font-bold transition-all active:scale-95 ${
-                      active
-                        ? "border-[#E11D62] bg-[#FFF0F4] text-[#E11D62] shadow-xs"
-                        : "border-[#E4E4E7] bg-white text-[#52525B] hover:border-zinc-300"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Concepto y Monto */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
-                2. Descripción corta *
-              </label>
-              <input
-                type="text"
-                required
-                value={concept}
-                onChange={(e) => setConcept(e.target.value)}
-                placeholder="Ej. Bolsas, luz CFE, agua..."
-                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-2.5 text-sm text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
-                3. Monto ($) *
-              </label>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="1"
-                required
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
-                className="tabular-nums w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-2.5 text-base font-extrabold text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {/* De dónde salió */}
-          <div>
-            <label className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
-              4. ¿De dónde salió el dinero?
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {PAYMENT_METHODS.map((pm) => (
+        {/* Categoría en botones táctiles */}
+        <div>
+          <label className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
+            1. ¿En qué se gastó?
+          </label>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {EXPENSE_CATEGORIES.map((item) => {
+              const Icon = item.icon;
+              const active = category === item.value;
+              return (
                 <button
-                  key={pm.value}
+                  key={item.value}
                   type="button"
-                  onClick={() => setPaymentMethod(pm.value)}
-                  className={`flex flex-col items-center rounded-xl border py-2.5 text-xs font-bold transition-all ${
-                    paymentMethod === pm.value
-                      ? "border-[#18181B] bg-[#18181B] text-white"
-                      : "border-[#E4E4E7] bg-white text-[#52525B]"
+                  onClick={() => setCategory(item.value)}
+                  className={`flex flex-col items-center justify-center gap-1 rounded-xl border py-3 text-xs font-bold transition-all active:scale-95 ${
+                    active
+                      ? "border-[#E11D62] bg-[#FFF0F4] text-[#E11D62] shadow-xs"
+                      : "border-[#E4E4E7] bg-white text-[#52525B] hover:border-zinc-300"
                   }`}
                 >
-                  <CreditCard className="mb-1 h-4 w-4" />
-                  <span>{pm.label}</span>
+                  <Icon className="h-4 w-4" />
+                  <span>{item.label}</span>
                 </button>
-              ))}
-            </div>
-            {paymentMethod === "efectivo" && (
-              <p className="mt-1.5 text-[11px] font-medium text-[#E11D62]">
-                Se descontará automáticamente del efectivo esperado en tu corte
-                de caja.
-              </p>
-            )}
+              );
+            })}
           </div>
+        </div>
 
-          {/* Notas opcionales */}
+        {/* Concepto y Monto */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
+            <label className="mb-1 block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
+              2. Descripción corta *
+            </label>
             <input
               type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Nota o número de recibo (opcional)"
-              className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-2.5 text-sm text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
+              required
+              value={concept}
+              onChange={(e) => setConcept(e.target.value)}
+              placeholder="Ej. Bolsas, luz CFE, agua..."
+              className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
             />
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl bg-[#F8F9FA] px-3.5 py-2 text-[11px] text-[#52525B]">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-[#E11D62]" />
-            <span>
-              Los gastos quedan registrados con autorización de perfil/PIN.
-            </span>
+          <div>
+            <label className="mb-1 block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
+              3. Monto ($) *
+            </label>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="1"
+              required
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="0.00"
+              className="tabular-nums w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base font-extrabold text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5"
+            />
           </div>
         </div>
 
-        <div className="flex shrink-0 gap-2.5 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
+        {/* De dónde salió */}
+        <div>
+          <label className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
+            4. ¿De dónde salió el dinero?
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {PAYMENT_METHODS.map((pm) => (
+              <button
+                key={pm.value}
+                type="button"
+                onClick={() => setPaymentMethod(pm.value)}
+                className={`flex flex-col items-center rounded-xl border py-3 text-xs font-bold transition-all ${
+                  paymentMethod === pm.value
+                    ? "border-[#18181B] bg-[#18181B] text-white"
+                    : "border-[#E4E4E7] bg-white text-[#52525B]"
+                }`}
+              >
+                <CreditCard className="mb-1 h-4 w-4" />
+                <span>{pm.label}</span>
+              </button>
+            ))}
+          </div>
+          {paymentMethod === "efectivo" && (
+            <p className="mt-1.5 text-[11px] font-medium text-[#E11D62]">
+              Se descontará automáticamente del efectivo esperado en tu corte de
+              caja.
+            </p>
+          )}
+        </div>
+
+        {/* Notas opcionales */}
+        <div>
+          <label className="mb-1 block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
+            5. Nota o número de recibo (opcional)
+          </label>
+          <input
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Nota o número de recibo (opcional)"
+            className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 rounded-xl bg-[#F8F9FA] px-3.5 py-2.5 text-xs text-[#52525B]">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-[#E11D62]" />
+          <span>
+            Los gastos quedan registrados con autorización de perfil/PIN.
+          </span>
+        </div>
+
+        <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4E4E7] pt-4 sm:flex-row sm:justify-end">
           <Button
             type="button"
             variant="outline"
-            className="flex-1"
+            size="lg"
+            className="w-full sm:w-auto"
             onClick={onClose}
           >
             Cancelar
@@ -252,7 +254,7 @@ export function PosExpenseModal({
             type="submit"
             variant="primary"
             size="lg"
-            className="flex-[1.5]"
+            className="w-full sm:w-auto"
             isLoading={isSaving}
           >
             Guardar Salida

@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Heart, Lock, MapPin, Menu, ShoppingBag, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { PwaInstallButton } from "@/components/pwa-install-button";
 import { useCart } from "@/components/storefront/cart-context";
 import { STORE_COVERAGE_NOTICE } from "@/domain/constants/store.constants";
 
@@ -21,14 +22,15 @@ export function StorefrontNavbar() {
             <span className="truncate font-medium">{STORE_COVERAGE_NOTICE}</span>
           </div>
 
-          <div className="hidden items-center gap-5 sm:flex">
-            <span className="inline-flex items-center gap-1 text-zinc-300">
+          <div className="flex items-center gap-3 sm:gap-5">
+            <span className="hidden items-center gap-1 text-zinc-300 sm:inline-flex">
               <Heart className="h-3 w-3 fill-[#FF2E5B] text-[#FF2E5B]" />
               <span>Recoger en tienda $0</span>
             </span>
+            <PwaInstallButton variant="dark" compact />
             <Link
               href="/admin"
-              className="inline-flex items-center gap-1 font-semibold text-zinc-200 transition-colors hover:text-[#FF2E5B]"
+              className="hidden items-center gap-1 font-semibold text-zinc-200 transition-colors hover:text-[#FF2E5B] sm:inline-flex"
             >
               <Lock className="h-3 w-3" />
               <span>Admin</span>

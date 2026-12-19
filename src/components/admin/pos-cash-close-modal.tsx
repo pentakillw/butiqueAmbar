@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  ArrowLeft,
   Calculator,
   Check,
   CheckCircle2,
@@ -9,7 +10,6 @@ import {
   Lock,
   ShieldCheck,
   Wallet,
-  X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useStaffSession } from "@/components/admin/staff-session-context";
@@ -189,44 +189,43 @@ export function PosCashCloseModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-white sm:items-center sm:bg-[#18181B]/75 sm:p-4 sm:backdrop-blur-xs">
-      <div className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[92dvh] sm:max-w-xl sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl">
-        {/* Encabezado fijo */}
-        <div className="flex shrink-0 items-center justify-between border-b border-[#E4E4E7] bg-white px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#18181B] text-white">
-              {closedReceipt ? (
-                <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-              ) : (
-                <Lock className="h-5 w-5 text-[#FF2E5B]" />
-              )}
-            </span>
-            <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#E11D62]">
-                {closedReceipt ? "Turno finalizado" : "Cierre seguro de turno"}
-              </p>
-              <h2 className="text-fluid-section font-extrabold text-[#18181B]">
-                {closedReceipt
-                  ? "Comprobante de Corte"
-                  : "Corte de Caja Profesional"}
-              </h2>
-            </div>
+    <div className="mx-auto max-w-2xl space-y-5">
+      {/* Encabezado de página con botón Volver */}
+      <div className="flex flex-col gap-3">
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex w-fit items-center gap-2 rounded-full border border-[#E4E4E7] bg-white px-4 py-2 text-xs font-bold text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Volver al POS</span>
+        </button>
+
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#18181B] text-white">
+            {closedReceipt ? (
+              <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+            ) : (
+              <Lock className="h-5 w-5 text-[#FF2E5B]" />
+            )}
+          </span>
+          <div>
+            <p className="text-fluid-eyebrow font-extrabold uppercase text-[#E11D62]">
+              {closedReceipt ? "Turno finalizado" : "Cierre seguro de turno"}
+            </p>
+            <h1 className="text-fluid-title font-extrabold text-[#18181B]">
+              {closedReceipt
+                ? "Comprobante de Corte"
+                : "Corte de Caja Profesional"}
+            </h1>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar ventana"
-            className="rounded-xl p-2 text-zinc-400 hover:bg-zinc-100 hover:text-[#18181B]"
-          >
-            <X className="h-5 w-5" />
-          </button>
         </div>
+      </div>
 
+      <div className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-6">
         {/* CONTENIDO: COMPROBANTE POST-CIERRE */}
         {closedReceipt ? (
-          <>
-            <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
+          <div className="space-y-5">
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center">
               <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-600" />
               <h3 className="mt-2 text-lg font-extrabold text-emerald-950">
@@ -316,13 +315,12 @@ export function PosCashCloseModal({
               </div>
             </div>
 
-            </div>
-
-            <div className="flex shrink-0 gap-2.5 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
+            <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4E4E7] pt-4 sm:flex-row sm:justify-end">
               <Button
                 type="button"
                 variant="outline"
-                className="flex-1"
+                size="lg"
+                className="w-full sm:w-auto"
                 onClick={handleCopySummary}
               >
                 {copiedReceipt ? (
@@ -340,17 +338,17 @@ export function PosCashCloseModal({
               <Button
                 type="button"
                 variant="primary"
-                className="flex-1"
+                size="lg"
+                className="w-full sm:w-auto"
                 onClick={onClose}
               >
                 Finalizar
               </Button>
             </div>
-          </>
+          </div>
         ) : (
           /* CONTENIDO: FORMULARIO GUIADO DE CORTE */
-          <>
-            <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
+          <div className="space-y-5">
             {/* Paso 1: Resumen claro */}
             <div>
               <div className="mb-2.5 flex items-center gap-2">
@@ -562,13 +560,12 @@ export function PosCashCloseModal({
                 <strong>{activeStaffName}</strong>) y requiere permiso de corte.
               </span>
             </div>
-            </div>
-
-            <div className="flex shrink-0 gap-2.5 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
+            <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4E4E7] pt-4 sm:flex-row sm:justify-end">
               <Button
                 type="button"
                 variant="outline"
-                className="flex-1"
+                size="lg"
+                className="w-full sm:w-auto"
                 onClick={onClose}
               >
                 Cancelar
@@ -577,7 +574,7 @@ export function PosCashCloseModal({
                 type="button"
                 variant="primary"
                 size="lg"
-                className="flex-[1.6]"
+                className="w-full sm:w-auto"
                 isLoading={isClosing}
                 disabled={effectiveCountedCash === null}
                 onClick={handleConfirmClose}
@@ -586,7 +583,7 @@ export function PosCashCloseModal({
                 <span>Cerrar Caja</span>
               </Button>
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>

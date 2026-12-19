@@ -3,6 +3,7 @@
 import {
   AlertCircle,
   ArrowDownCircle,
+  ArrowLeft,
   Ban,
   CheckCircle2,
   ChevronDown,
@@ -318,17 +319,37 @@ export function PosTerminal({
       window.removeEventListener("ambar:pos-action", handleFabAction);
   }, [currentShift]);
 
+  const isAnyFormOpen =
+    isExpenseModalOpen ||
+    isCloseShiftModalOpen ||
+    isCheckoutOpen ||
+    Boolean(paymentSale);
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("ambar:form-open", { detail: { open: isAnyFormOpen } })
+    );
+    if (isAnyFormOpen) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent("ambar:form-open", { detail: { open: false } })
+      );
+    };
+  }, [isAnyFormOpen]);
+
   // Notifica al Botón Flotante si hay carrito activo o turno abierto
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent("ambar:pos-state", {
         detail: {
-          cartCount,
+          cartCount: isAnyFormOpen ? 0 : cartCount,
           hasOpenShift: Boolean(currentShift),
         },
       })
     );
-  }, [cartCount, currentShift]);
+  }, [cartCount, currentShift, isAnyFormOpen]);
 
   const handleOpenShiftInline = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -385,6 +406,16 @@ export function PosTerminal({
   // PANTALLA GUIADA CUANDO LA CAJA ESTÁ CERRADA (CERO FRICCIÓN)
   // =========================================================================
   if (!currentShift) {
+    if (isExpenseModalOpen) {
+      return (
+        <PosExpenseModal
+          openShiftId={null}
+          onClose={() => setIsExpenseModalOpen(false)}
+          onExpenseCreated={handleExpenseCreated}
+        />
+      );
+    }
+
     return (
       <div className="mx-auto max-w-xl space-y-5 py-2 sm:py-6">
         {feedback && (
@@ -586,14 +617,6 @@ export function PosTerminal({
             )}
           </section>
         )}
-
-        {isExpenseModalOpen && (
-          <PosExpenseModal
-            openShiftId={null}
-            onClose={() => setIsExpenseModalOpen(false)}
-            onExpenseCreated={handleExpenseCreated}
-          />
-        )}
       </div>
     );
   }
@@ -790,6 +813,385 @@ export function PosTerminal({
   const currentShiftMovements = movements.filter(
     (m) => m.shift_id === currentShift.id
   );
+
+  // Vistas de formulario a pantalla completa dentro de la página (sin modales)
+  if (isCloseShiftModalOpen) {
+    return (
+      <PosCashCloseModal
+        openShift={currentShift}
+        totals={liveShiftTotals}
+        onClose={() => setIsCloseShiftModalOpen(false)}
+        onShiftClosed={handleShiftClosed}
+      />
+    );
+  }
+
+  if (isExpenseModalOpen) {
+    return (
+      <PosExpenseModal
+        openShiftId={currentShift.id}
+        onClose={() => setIsExpenseModalOpen(false)}
+        onExpenseCreated={handleExpenseCreated}
+      />
+    );
+  }
+
+  if (isCheckoutOpen) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <div className="flex flex-col gap-3">
+          <button
+            type="button"
+            onClick={() => setIsCheckoutOpen(false)}
+            className="inline-flex w-fit items-center gap-2 rounded-full border border-[#E4E4E7] bg-white px-4 py-2 text-xs font-bold text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Volver al catálogo POS</span>
+          </button>
+
+          <div>
+            <p className="text-fluid-eyebrow font-extrabold uppercase text-[#E11D62]">
+              Punto de Venta
+            </p>
+            <h1 className="text-fluid-title mt-1 font-extrabold text-[#18181B]">
+              Finalizar Cobro
+            </h1>
+            <p className="mt-1 text-xs text-[#52525B]">
+              Revisa las piezas, elige el tipo de operación y confirma el pago.
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-5 rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-6">
+          <div>
+            <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
+              Resumen de artículos ({cartCount})
+            </p>
+            <ul className="space-y-2">
+              {cart.map((item) => (
+                <li
+                  key={item.product.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[#F8F9FA] px-3 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 pr-2">
+                    <p className="truncate font-bold text-[#18181B]">
+                      {item.product.name}
+                    </p>
+                    <p className="tabular-nums text-[#52525B]">
+                      {financialCalculatorService.formatMXN(
+                        Number(item.product.sale_price)
+                      )}{" "}
+                      c/u
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCartQty(item.product.id, item.quantity - 1)
+                      }
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white active:scale-95"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="tabular-nums w-6 text-center text-sm font-bold">
+                      {item.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCartQty(item.product.id, item.quantity + 1)
+                      }
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white active:scale-95"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateCartQty(item.product.id, 0)}
+                      className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg text-red-500 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setSaleType("contado")}
+              className={`rounded-xl border py-3 text-xs font-extrabold uppercase tracking-wider transition-all ${
+                saleType === "contado"
+                  ? "border-[#E11D62] bg-[#FFF0F4] text-[#E11D62]"
+                  : "border-[#E4E4E7] text-[#52525B]"
+              }`}
+            >
+              Venta de Contado
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSaleType("apartado");
+                setLayawayDeposit(String(minimumLayawayDeposit));
+              }}
+              className={`rounded-xl border py-3 text-xs font-extrabold uppercase tracking-wider transition-all ${
+                saleType === "apartado"
+                  ? "border-[#E11D62] bg-[#FFF0F4] text-[#E11D62]"
+                  : "border-[#E4E4E7] text-[#52525B]"
+              }`}
+            >
+              Apartado ({defaultLayawayPercent}% mín.)
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                {saleType === "apartado"
+                  ? "Nombre de clienta *"
+                  : "Nombre (opcional)"}
+              </label>
+              <input
+                type="text"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder={
+                  saleType === "apartado"
+                    ? "Nombre de clienta *"
+                    : "Nombre (opcional)"
+                }
+                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                {saleType === "apartado"
+                  ? "Teléfono / WhatsApp *"
+                  : "Teléfono (opcional)"}
+              </label>
+              <input
+                type="tel"
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                placeholder={
+                  saleType === "apartado"
+                    ? "Teléfono / WhatsApp *"
+                    : "Teléfono (opcional)"
+                }
+                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+              />
+            </div>
+          </div>
+
+          {saleType === "apartado" && (
+            <div className="rounded-xl border border-[#FECDD8] bg-[#FFF0F4] p-4">
+              <label className="block text-xs font-bold text-[#E11D62]">
+                Anticipo a cobrar hoy (mínimo{" "}
+                {financialCalculatorService.formatMXN(minimumLayawayDeposit)})
+              </label>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min={minimumLayawayDeposit}
+                max={cartTotal}
+                value={layawayDeposit}
+                onChange={(e) => setLayawayDeposit(e.target.value)}
+                className="tabular-nums mt-1.5 w-full rounded-xl border border-[#FECDD8] bg-white px-3.5 py-3 text-base font-extrabold text-[#18181B] focus:border-[#E11D62] focus:outline-none sm:py-2.5"
+              />
+              <p className="mt-1.5 text-xs text-[#52525B]">
+                Restará por pagar:{" "}
+                <strong className="tabular-nums">
+                  {financialCalculatorService.formatMXN(
+                    Math.max(0, cartTotal - (Number(layawayDeposit) || 0))
+                  )}
+                </strong>{" "}
+                (plazo de {layawayDaysLimit} días).
+              </p>
+            </div>
+          )}
+
+          <div>
+            <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
+              Método de pago
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {PAYMENT_METHODS.map((pm) => (
+                <button
+                  key={pm.value}
+                  type="button"
+                  onClick={() => setPaymentMethod(pm.value)}
+                  className={`flex flex-col items-center rounded-xl border py-3 text-xs font-bold transition-all ${
+                    paymentMethod === pm.value
+                      ? "border-[#18181B] bg-[#18181B] text-white"
+                      : "border-[#E4E4E7] bg-white text-[#52525B]"
+                  }`}
+                >
+                  <CreditCard className="mb-1 h-4 w-4" />
+                  <span>{pm.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {paymentMethod === "efectivo" && (
+            <div className="grid grid-cols-1 gap-3 rounded-xl bg-[#F8F9FA] p-4 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-bold text-[#52525B]">
+                  Recibido en efectivo ($)
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  value={cashReceived}
+                  onChange={(e) => setCashReceived(e.target.value)}
+                  placeholder={String(effectiveAmountToPay)}
+                  className="tabular-nums mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 text-base font-bold text-[#18181B] focus:border-[#E11D62] focus:outline-none sm:text-sm"
+                />
+              </div>
+              <div className="flex flex-col justify-center sm:text-right">
+                <span className="text-xs font-bold text-[#52525B]">
+                  Cambio a entregar
+                </span>
+                <span className="tabular-nums text-2xl font-extrabold text-emerald-600">
+                  {financialCalculatorService.formatMXN(cashChange)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-4 border-t border-[#E4E4E7] pt-4">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-[#52525B]">
+                Total a cobrar ahora:
+              </span>
+              <span className="tabular-nums text-2xl font-extrabold text-[#E11D62]">
+                {financialCalculatorService.formatMXN(effectiveAmountToPay)}
+              </span>
+            </div>
+
+            <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="w-full sm:w-auto"
+                onClick={() => setIsCheckoutOpen(false)}
+              >
+                Volver
+              </Button>
+              <Button
+                size="lg"
+                className="w-full sm:w-auto"
+                isLoading={isSubmitting}
+                onClick={handleCompleteSale}
+              >
+                Confirmar {saleType === "apartado" ? "Apartado" : "Venta"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (paymentSale) {
+    return (
+      <div className="mx-auto max-w-xl space-y-5">
+        <div className="flex flex-col gap-3">
+          <button
+            type="button"
+            onClick={() => setPaymentSale(null)}
+            className="inline-flex w-fit items-center gap-2 rounded-full border border-[#E4E4E7] bg-white px-4 py-2 text-xs font-bold text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Volver a apartados</span>
+          </button>
+
+          <div>
+            <p className="text-fluid-eyebrow font-extrabold uppercase text-[#E11D62]">
+              Seguimiento de Apartado
+            </p>
+            <h1 className="text-fluid-title mt-1 font-extrabold text-[#18181B]">
+              Abonar a {paymentSale.folio}
+            </h1>
+            <p className="mt-1 text-xs text-[#52525B]">
+              Saldo restante:{" "}
+              <strong className="tabular-nums text-[#E11D62]">
+                {financialCalculatorService.formatMXN(
+                  Number(paymentSale.balance_due)
+                )}
+              </strong>
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-5 rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-6">
+          <div>
+            <label className="block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
+              Monto del abono ($)
+            </label>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="1"
+              max={paymentSale.balance_due}
+              value={abonoAmount}
+              onChange={(e) => setAbonoAmount(e.target.value)}
+              className="tabular-nums mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-center text-2xl font-extrabold text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
+              Método de pago
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {PAYMENT_METHODS.map((pm) => (
+                <button
+                  key={pm.value}
+                  type="button"
+                  onClick={() => setAbonoMethod(pm.value)}
+                  className={`rounded-xl border py-3 text-xs font-bold transition-all ${
+                    abonoMethod === pm.value
+                      ? "border-[#18181B] bg-[#18181B] text-white"
+                      : "border-[#E4E4E7] bg-white text-[#52525B]"
+                  }`}
+                >
+                  {pm.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4E4E7] pt-4 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="w-full sm:w-auto"
+              onClick={() => setPaymentSale(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              size="lg"
+              className="w-full sm:w-auto"
+              isLoading={isSavingAbono}
+              onClick={handleRegisterAbono}
+            >
+              Guardar abono
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -1502,348 +1904,6 @@ export function PosTerminal({
             )}
           </section>
         </div>
-      )}
-
-      {/* =================================================================== */}
-      {/* MODAL DE COBRO POS                                                  */}
-      {/* =================================================================== */}
-      {isCheckoutOpen && (
-        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-white sm:items-center sm:bg-[#18181B]/70 sm:p-4 sm:backdrop-blur-xs">
-          <div className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl">
-            <div className="flex shrink-0 items-center justify-between border-b border-[#E4E4E7] bg-white px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">
-              <h2 className="text-fluid-section font-extrabold text-[#18181B]">
-                Finalizar Cobro
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsCheckoutOpen(false)}
-                className="rounded-xl p-2 text-zinc-400 hover:bg-zinc-100 hover:text-[#18181B]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
-              <ul className="max-h-40 space-y-2 overflow-y-auto">
-                {cart.map((item) => (
-                  <li
-                    key={item.product.id}
-                    className="flex items-center justify-between rounded-xl bg-[#F8F9FA] px-3 py-2 text-xs"
-                  >
-                    <div className="min-w-0 pr-2">
-                      <p className="truncate font-bold text-[#18181B]">
-                        {item.product.name}
-                      </p>
-                      <p className="tabular-nums text-[#52525B]">
-                        {financialCalculatorService.formatMXN(
-                          Number(item.product.sale_price)
-                        )}{" "}
-                        c/u
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateCartQty(item.product.id, item.quantity - 1)
-                        }
-                        className="rounded-md border border-[#E4E4E7] bg-white p-1.5"
-                      >
-                        <Minus className="h-3 w-3" />
-                      </button>
-                      <span className="tabular-nums w-5 text-center font-bold">
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateCartQty(item.product.id, item.quantity + 1)
-                        }
-                        className="rounded-md border border-[#E4E4E7] bg-white p-1.5"
-                      >
-                        <Plus className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => updateCartQty(item.product.id, 0)}
-                        className="ml-1 text-red-500"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSaleType("contado")}
-                  className={`rounded-xl border py-3 text-xs font-extrabold uppercase tracking-wider ${
-                    saleType === "contado"
-                      ? "border-[#E11D62] bg-[#FFF0F4] text-[#E11D62]"
-                      : "border-[#E4E4E7] text-[#52525B]"
-                  }`}
-                >
-                  Venta de Contado
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSaleType("apartado");
-                    setLayawayDeposit(String(minimumLayawayDeposit));
-                  }}
-                  className={`rounded-xl border py-3 text-xs font-extrabold uppercase tracking-wider ${
-                    saleType === "apartado"
-                      ? "border-[#E11D62] bg-[#FFF0F4] text-[#E11D62]"
-                      : "border-[#E4E4E7] text-[#52525B]"
-                  }`}
-                >
-                  Apartado ({defaultLayawayPercent}% mín.)
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <input
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder={
-                    saleType === "apartado"
-                      ? "Nombre de clienta *"
-                      : "Nombre (opcional)"
-                  }
-                  className="w-full rounded-lg border border-[#E4E4E7] px-3 py-2.5 text-sm focus:border-[#E11D62] focus:outline-none"
-                />
-                <input
-                  type="tel"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder={
-                    saleType === "apartado"
-                      ? "Teléfono / WhatsApp *"
-                      : "Teléfono (opcional)"
-                  }
-                  className="w-full rounded-lg border border-[#E4E4E7] px-3 py-2.5 text-sm focus:border-[#E11D62] focus:outline-none"
-                />
-              </div>
-
-              {saleType === "apartado" && (
-                <div className="rounded-xl border border-[#FECDD8] bg-[#FFF0F4] p-3.5">
-                  <label className="block text-xs font-bold text-[#E11D62]">
-                    Anticipo a cobrar hoy (mínimo{" "}
-                    {financialCalculatorService.formatMXN(minimumLayawayDeposit)}
-                    )
-                  </label>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    min={minimumLayawayDeposit}
-                    max={cartTotal}
-                    value={layawayDeposit}
-                    onChange={(e) => setLayawayDeposit(e.target.value)}
-                    className="tabular-nums mt-1.5 w-full rounded-lg border border-[#FECDD8] bg-white px-3 py-2 text-base font-extrabold text-[#18181B]"
-                  />
-                  <p className="mt-1.5 text-[11px] text-[#52525B]">
-                    Restará por pagar:{" "}
-                    <strong className="tabular-nums">
-                      {financialCalculatorService.formatMXN(
-                        Math.max(0, cartTotal - (Number(layawayDeposit) || 0))
-                      )}
-                    </strong>{" "}
-                    (plazo de {layawayDaysLimit} días).
-                  </p>
-                </div>
-              )}
-
-              <div className="grid grid-cols-3 gap-2">
-                {PAYMENT_METHODS.map((pm) => (
-                  <button
-                    key={pm.value}
-                    type="button"
-                    onClick={() => setPaymentMethod(pm.value)}
-                    className={`flex flex-col items-center rounded-xl border py-2.5 text-xs font-bold ${
-                      paymentMethod === pm.value
-                        ? "border-[#18181B] bg-[#18181B] text-white"
-                        : "border-[#E4E4E7] bg-white text-[#52525B]"
-                    }`}
-                  >
-                    <CreditCard className="mb-1 h-4 w-4" />
-                    <span>{pm.label}</span>
-                  </button>
-                ))}
-              </div>
-
-              {paymentMethod === "efectivo" && (
-                <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#F8F9FA] p-3">
-                  <div>
-                    <label className="text-[11px] font-bold text-[#52525B]">
-                      Recibido en efectivo ($)
-                    </label>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      step="0.01"
-                      value={cashReceived}
-                      onChange={(e) => setCashReceived(e.target.value)}
-                      placeholder={String(effectiveAmountToPay)}
-                      className="tabular-nums mt-1 w-full rounded-lg border border-[#E4E4E7] bg-white px-3 py-2 text-sm font-bold"
-                    />
-                  </div>
-                  <div className="flex flex-col justify-center text-right">
-                    <span className="text-[11px] font-bold text-[#52525B]">
-                      Cambio a entregar
-                    </span>
-                    <span className="tabular-nums text-xl font-extrabold text-emerald-600">
-                      {financialCalculatorService.formatMXN(cashChange)}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-            </div>
-
-            <div className="shrink-0 space-y-3 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-[#52525B]">
-                  Total a cobrar ahora:
-                </span>
-                <span className="tabular-nums text-2xl font-extrabold text-[#E11D62]">
-                  {financialCalculatorService.formatMXN(effectiveAmountToPay)}
-                </span>
-              </div>
-
-              <div className="flex gap-2.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="flex-1"
-                  onClick={() => setIsCheckoutOpen(false)}
-                >
-                  Volver
-                </Button>
-                <Button
-                  size="lg"
-                  className="flex-[1.6]"
-                  isLoading={isSubmitting}
-                  onClick={handleCompleteSale}
-                >
-                  Confirmar {saleType === "apartado" ? "Apartado" : "Venta"}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* =================================================================== */}
-      {/* MODAL DE ABONO A APARTADO                                           */}
-      {/* =================================================================== */}
-      {paymentSale && (
-        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-white sm:items-center sm:bg-[#18181B]/70 sm:p-4 sm:backdrop-blur-xs">
-          <div className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[92dvh] sm:max-w-md sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl">
-            <div className="flex shrink-0 items-center justify-between border-b border-[#E4E4E7] bg-white px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">
-              <div>
-                <h3 className="text-fluid-section font-extrabold text-[#18181B]">
-                  Abonar a {paymentSale.folio}
-                </h3>
-                <p className="text-xs text-[#52525B]">
-                  Saldo restante:{" "}
-                  <strong className="tabular-nums text-[#E11D62]">
-                    {financialCalculatorService.formatMXN(
-                      Number(paymentSale.balance_due)
-                    )}
-                  </strong>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPaymentSale(null)}
-                className="rounded-xl p-2 text-zinc-400 hover:bg-zinc-100 hover:text-[#18181B]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
-              <div>
-                <label className="text-xs font-bold text-[#52525B]">
-                  Monto del abono ($)
-                </label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="1"
-                  max={paymentSale.balance_due}
-                  value={abonoAmount}
-                  onChange={(e) => setAbonoAmount(e.target.value)}
-                  className="tabular-nums mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-center text-2xl font-extrabold text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                {PAYMENT_METHODS.map((pm) => (
-                  <button
-                    key={pm.value}
-                    type="button"
-                    onClick={() => setAbonoMethod(pm.value)}
-                    className={`rounded-xl border py-2.5 text-xs font-bold ${
-                      abonoMethod === pm.value
-                        ? "border-[#18181B] bg-[#18181B] text-white"
-                        : "border-[#E4E4E7] text-[#52525B]"
-                    }`}
-                  >
-                    {pm.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex shrink-0 gap-2.5 border-t border-[#E4E4E7] bg-white px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
-              <Button
-                type="button"
-                variant="outline"
-                className="flex-1"
-                onClick={() => setPaymentSale(null)}
-              >
-                Cancelar
-              </Button>
-              <Button
-                size="lg"
-                className="flex-[1.5]"
-                isLoading={isSavingAbono}
-                onClick={handleRegisterAbono}
-              >
-                Guardar abono
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* =================================================================== */}
-      {/* MODAL DE CORTE DE CAJA PROFESIONAL                                  */}
-      {/* =================================================================== */}
-      {isCloseShiftModalOpen && (
-        <PosCashCloseModal
-          openShift={currentShift}
-          totals={liveShiftTotals}
-          onClose={() => setIsCloseShiftModalOpen(false)}
-          onShiftClosed={handleShiftClosed}
-        />
-      )}
-
-      {/* =================================================================== */}
-      {/* MODAL DE GASTO / SALIDA DE DINERO                                   */}
-      {/* =================================================================== */}
-      {isExpenseModalOpen && (
-        <PosExpenseModal
-          openShiftId={currentShift.id}
-          onClose={() => setIsExpenseModalOpen(false)}
-          onExpenseCreated={handleExpenseCreated}
-        />
       )}
     </div>
   );
