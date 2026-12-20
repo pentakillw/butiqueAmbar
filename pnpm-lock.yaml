@@ -20,6 +20,9 @@ importers:
       framer-motion:
         specifier: ^12.9.2
         version: 12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      html5-qrcode:
+        specifier: ^2.3.9
+        version: 2.3.9
       lucide-react:
         specifier: ^0.503.0
         version: 0.503.0(react@19.3.1)
@@ -1259,6 +1262,9 @@ packages:
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
+
+  html5-qrcode@2.3.9:
+    resolution: {integrity: sha512-ZzaXRSeaFpdjzaqMpGPEsBLe3eQx+1hpjyFQMhzLcQ/vgdZ1TqAxrtr9tftcRTeAmi7ajfIR1gqups+NN0Kf9w==}
 
   iceberg-js@0.8.1:
     resolution: {integrity: sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA==}
@@ -3250,6 +3256,8 @@ snapshots:
   hasown@2.0.4:
     dependencies:
       function-bind: 1.1.2
+
+  html5-qrcode@2.3.9: {}
 
   iceberg-js@0.8.1: {}
 

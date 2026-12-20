@@ -5,11 +5,13 @@ import {
   ArrowLeft,
   Pencil,
   Plus,
+  ScanBarcode,
   Search,
   Trash2,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { BarcodeScannerModal } from "@/components/admin/barcode-scanner-modal";
 import { ProductPhotoStudio } from "@/components/admin/product-photo-studio";
 import {
   ProductProfitChart,
@@ -80,6 +82,21 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [scannerTarget, setScannerTarget] = useState<"sku" | "search" | null>(
+    null
+  );
+
+  const duplicateSkuProduct = useMemo(() => {
+    const normalized = form.sku.trim().toUpperCase();
+    if (!normalized) return null;
+    return (
+      products.find(
+        (p) =>
+          p.sku.trim().toUpperCase() === normalized &&
+          p.id !== editingProduct?.id
+      ) ?? null
+    );
+  }, [form.sku, products, editingProduct]);
 
   const liveBreakdown = useMemo(() => {
     return financialCalculatorService.calculateProductBreakdown({
@@ -308,16 +325,52 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
                 SKU *
               </label>
-              <input
-                type="text"
-                required
-                value={form.sku}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, sku: event.target.value }))
-                }
-                placeholder="Ej. AMB-ROP-001"
-                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base uppercase text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  required
+                  value={form.sku}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      sku: event.target.value.toUpperCase(),
+                    }))
+                  }
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                    }
+                  }}
+                  placeholder="Ej. AMB-ROP-001 o escanea"
+                  className="w-full flex-1 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base uppercase text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setScannerTarget("sku")}
+                  aria-label="Escanear código de barras para SKU"
+                  title="Escanear código de barras con cámara"
+                  className="inline-flex h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#18181B] px-3.5 text-xs font-extrabold text-white shadow-xs transition-colors hover:bg-[#E11D62] active:scale-95 sm:h-[42px]"
+                >
+                  <ScanBarcode className="h-4 w-4 shrink-0" />
+                  <span>Escanear</span>
+                </button>
+              </div>
+              {duplicateSkuProduct && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  <span>
+                    Este SKU ya existe:{" "}
+                    <strong>{duplicateSkuProduct.name}</strong> (
+                    {duplicateSkuProduct.stock} uds).
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openEditForm(duplicateSkuProduct)}
+                    className="font-extrabold text-[#E11D62] underline"
+                  >
+                    Editar existente
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -533,6 +586,18 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
             </Button>
           </div>
         </form>
+
+        {scannerTarget === "sku" && (
+          <BarcodeScannerModal
+            title="Escanear código para SKU"
+            subtitle="Coloca el código de barras de la prenda dentro del recuadro."
+            onDetected={(code) => {
+              setForm((prev) => ({ ...prev, sku: code }));
+              setScannerTarget(null);
+            }}
+            onClose={() => setScannerTarget(null)}
+          />
+        )}
       </div>
     );
   }
@@ -565,8 +630,17 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Buscar por nombre, SKU o categoría..."
-              className="w-full rounded-full border border-[#E4E4E7] bg-white py-2.5 pl-10 pr-4 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
+              className="w-full rounded-full border border-[#E4E4E7] bg-white py-2.5 pl-10 pr-11 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
             />
+            <button
+              type="button"
+              onClick={() => setScannerTarget("search")}
+              aria-label="Buscar producto escaneando código de barras"
+              title="Escanear código de barras para buscar"
+              className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#52525B] transition-colors hover:bg-[#FFF0F4] hover:text-[#E11D62]"
+            >
+              <ScanBarcode className="h-4 w-4" />
+            </button>
           </div>
           {viewMode === "cards" && <ProductProfitLegend />}
         </div>
@@ -811,6 +885,18 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
           </table>
         </div>
       </div>
+      )}
+
+      {scannerTarget === "search" && (
+        <BarcodeScannerModal
+          title="Buscar artículo por código"
+          subtitle="Escanea la etiqueta para localizar el producto en tu inventario."
+          onDetected={(code) => {
+            setSearch(code);
+            setScannerTarget(null);
+          }}
+          onClose={() => setScannerTarget(null)}
+        />
       )}
     </div>
   );
