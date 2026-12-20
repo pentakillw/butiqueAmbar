@@ -23,12 +23,18 @@ import {
 } from "@/components/admin/view-mode-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ProductImage } from "@/components/ui/product-image";
 import { PRODUCT_CATEGORIES } from "@/domain/constants/store.constants";
 import type {
   CommissionType,
   Product,
   ProductCategory,
 } from "@/domain/types/product.types";
+import {
+  BOUTIQUE_COLOR_PRESETS,
+  detectGarmentIllustration,
+  resolveGarmentColorPalette,
+} from "@/lib/product-illustrations";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { OrderRepository } from "@/repositories/order.repository";
 import { ProductRepository } from "@/repositories/product.repository";
@@ -50,6 +56,8 @@ interface ProductFormState {
   commission_type: CommissionType;
   commission_value: string;
   stock: string;
+  size: string;
+  color: string;
   promo_badge: string;
   is_active: boolean;
   image_url: string;
@@ -65,6 +73,8 @@ const EMPTY_FORM: ProductFormState = {
   commission_type: "percentage",
   commission_value: "10",
   stock: "1",
+  size: "",
+  color: "",
   promo_badge: "",
   is_active: true,
   image_url: "",
@@ -173,6 +183,8 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
       commission_type: product.commission_type,
       commission_value: String(product.commission_value),
       stock: String(product.stock),
+      size: product.size ?? "",
+      color: product.color ?? "",
       promo_badge: product.promo_badge ?? "",
       is_active: product.is_active,
       image_url: product.image_url ?? "",
@@ -215,6 +227,8 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
         commission_type: form.commission_type,
         commission_value: Number(form.commission_value) || 0,
         stock: Math.max(0, Math.trunc(Number(form.stock) || 0)),
+        size: form.size.trim() || null,
+        color: form.color.trim() || null,
         promo_badge: form.promo_badge || null,
         is_active: form.is_active,
         image_url: form.image_url || null,
@@ -433,6 +447,125 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                 placeholder="Ej. 2x1, Nuevo, -20%"
                 className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
               />
+            </div>
+          </div>
+
+          {/* Color, talla e ilustración inteligente en vivo (cuando no hay foto) */}
+          <div className="rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] p-4">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+              <div className="flex items-center gap-3.5 sm:flex-col sm:items-center sm:gap-2">
+                <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-[#E4E4E7] bg-white shadow-2xs sm:h-24 sm:w-24">
+                  <ProductImage
+                    imageUrl={form.image_url || null}
+                    name={form.name || "Prenda"}
+                    category={form.category}
+                    color={form.color}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0 sm:text-center">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#E11D62]">
+                    {form.image_url ? "Foto real" : "Imagen automática"}
+                  </p>
+                  <p className="mt-0.5 text-xs font-bold text-[#18181B]">
+                    {
+                      detectGarmentIllustration(
+                        form.name || "",
+                        form.category
+                      ).label
+                    }
+                  </p>
+                  <p className="text-[11px] text-[#52525B]">
+                    Color:{" "}
+                    <strong>
+                      {form.color.trim() ||
+                        resolveGarmentColorPalette(
+                          form.color,
+                          form.name,
+                          form.category
+                        ).label}
+                    </strong>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex-1 space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                      Color de la prenda
+                    </label>
+                    <input
+                      type="text"
+                      value={form.color}
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          color: event.target.value,
+                        }))
+                      }
+                      placeholder="Ej. Negro, Beige, Vino, Mezclilla..."
+                      className="w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                      Talla (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={form.size}
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          size: event.target.value,
+                        }))
+                      }
+                      placeholder="Ej. Unitalla, S, M, L, 28..."
+                      className="w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Selector rápido de colores con vista previa en vivo */}
+                <div>
+                  <p className="mb-1.5 text-[11px] font-semibold text-[#52525B]">
+                    Toca un color para cambiar la imagen al instante:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {BOUTIQUE_COLOR_PRESETS.map((preset) => {
+                      const isPicked =
+                        form.color.trim().toLowerCase() ===
+                        preset.value.toLowerCase();
+                      return (
+                        <button
+                          key={preset.value}
+                          type="button"
+                          title={preset.label}
+                          aria-label={`Elegir color ${preset.label}`}
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              color: preset.value,
+                            }))
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-all active:scale-95 ${
+                            isPicked
+                              ? "border-[#E11D62] bg-[#FFF0F4] text-[#E11D62] ring-1 ring-[#E11D62]/30"
+                              : "border-[#E4E4E7] bg-white text-[#52525B] hover:border-zinc-400"
+                          }`}
+                        >
+                          <span
+                            className="h-3 w-3 shrink-0 rounded-full border border-black/15"
+                            style={{ backgroundColor: preset.main }}
+                          />
+                          <span>{preset.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -671,10 +804,12 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                   className="flex flex-col overflow-hidden rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs transition-all hover:border-[#E11D62]/40 hover:shadow-md"
                 >
                   <div className="flex items-start gap-3.5">
-                    <div className="h-20 w-18 shrink-0 overflow-hidden rounded-xl bg-[#F4F4F5]">
-                      <img
-                        src={product.image_url || "/images/cat-ropa.webp"}
-                        alt={product.name}
+                    <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[#F4F4F5]">
+                      <ProductImage
+                        imageUrl={product.image_url}
+                        name={product.name}
+                        category={product.category}
+                        color={product.color}
                         className="h-full w-full object-cover"
                       />
                     </div>
@@ -786,9 +921,11 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[#F4F4F5]">
-                            <img
-                              src={product.image_url || "/images/cat-ropa.webp"}
-                              alt={product.name}
+                            <ProductImage
+                              imageUrl={product.image_url}
+                              name={product.name}
+                              category={product.category}
+                              color={product.color}
                               className="h-full w-full object-cover"
                             />
                           </div>

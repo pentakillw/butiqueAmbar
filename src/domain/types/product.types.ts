@@ -33,6 +33,8 @@ export interface CreateProductInput {
   readonly commission_type: CommissionType;
   readonly commission_value: number;
   readonly stock: number;
+  readonly size?: string | null;
+  readonly color?: string | null;
   readonly promo_badge?: string | null;
   readonly is_active?: boolean;
 }
@@ -48,6 +50,8 @@ export interface UpdateProductInput {
   readonly commission_type?: CommissionType;
   readonly commission_value?: number;
   readonly stock?: number;
+  readonly size?: string | null;
+  readonly color?: string | null;
   readonly promo_badge?: string | null;
   readonly is_active?: boolean;
 }

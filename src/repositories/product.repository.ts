@@ -68,6 +68,8 @@ export class ProductRepository extends BaseRepository {
         commission_type: input.commission_type,
         commission_value: input.commission_value,
         stock: input.stock,
+        size: input.size?.trim() || null,
+        color: input.color?.trim() || null,
         promo_badge: input.promo_badge?.trim() || null,
         is_active: input.is_active ?? true,
       })
@@ -91,6 +93,10 @@ export class ProductRepository extends BaseRepository {
         : {}),
       ...(input.promo_badge !== undefined
         ? { promo_badge: input.promo_badge?.trim() || null }
+        : {}),
+      ...(input.size !== undefined ? { size: input.size?.trim() || null } : {}),
+      ...(input.color !== undefined
+        ? { color: input.color?.trim() || null }
         : {}),
     };
 

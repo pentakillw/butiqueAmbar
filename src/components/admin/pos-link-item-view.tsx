@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ProductImage } from "@/components/ui/product-image";
 import type {
   PosSaleItem,
   PosSaleWithDetails,
@@ -272,11 +273,15 @@ export function PosLinkItemView({
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <img
-                          src={product.image_url || "/images/cat-ropa.webp"}
-                          alt={product.name}
-                          className="h-11 w-11 shrink-0 rounded-lg object-cover"
-                        />
+                        <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-[#F4F4F5]">
+                          <ProductImage
+                            imageUrl={product.image_url}
+                            name={product.name}
+                            category={product.category}
+                            color={product.color}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
                         <div className="min-w-0">
                           <p className="truncate text-sm font-bold text-[#18181B]">
                             {product.name}

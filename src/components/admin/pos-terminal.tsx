@@ -50,6 +50,7 @@ import {
 } from "@/components/admin/view-mode-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ProductImage } from "@/components/ui/product-image";
 import {
   PAYMENT_METHODS,
   PRODUCT_CATEGORIES,
@@ -2940,9 +2941,11 @@ export function PosTerminal({
                     }`}
                   >
                     <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#F4F4F5]">
-                      <img
-                        src={product.image_url || "/images/cat-ropa.webp"}
-                        alt={product.name}
+                      <ProductImage
+                        imageUrl={product.image_url}
+                        name={product.name}
+                        category={product.category}
+                        color={product.color}
                         className="h-full w-full object-cover"
                       />
                       {inCart > 0 && (
@@ -2997,11 +3000,15 @@ export function PosTerminal({
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <img
-                        src={product.image_url || "/images/cat-ropa.webp"}
-                        alt={product.name}
-                        className="h-12 w-12 shrink-0 rounded-lg object-cover"
-                      />
+                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#F4F4F5]">
+                        <ProductImage
+                          imageUrl={product.image_url}
+                          name={product.name}
+                          category={product.category}
+                          color={product.color}
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold text-[#18181B]">
                           {product.name}
