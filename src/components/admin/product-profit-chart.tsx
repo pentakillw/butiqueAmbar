@@ -1,6 +1,7 @@
 "use client";
 
 import { Calculator } from "lucide-react";
+import { computeProfitSplit } from "@/components/admin/profit-split-card";
 import type { ProductFinancialBreakdown } from "@/domain/types/product.types";
 import { financialCalculatorService } from "@/services/financial-calculator.service";
 
@@ -18,11 +19,7 @@ export function ProductProfitLegend() {
     >
       <span className="inline-flex items-center gap-1.5">
         <span className="h-2.5 w-2.5 rounded-full bg-[#27272A]" />
-        <span>Costo</span>
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
-        <span>Comisión</span>
+        <span>Inversión (Costo)</span>
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
@@ -54,8 +51,8 @@ function formatCompactPercent(pct: number): string {
 }
 
 /**
- * Gráfica de UNA sola barra horizontal apilada con los valores ($ y %)
- * directamente dentro de cada segmento de color y una micro-leyenda minimalista.
+ * Gráfica de UNA sola barra horizontal apilada (Inversión vs Ganancia)
+ * con los valores ($ y %) directamente dentro de cada segmento de color.
  */
 export function ProductProfitChart({
   breakdown,
@@ -64,19 +61,25 @@ export function ProductProfitChart({
 }: ProductProfitChartProps) {
   const salePrice = Math.max(0, Number(breakdown.salePrice) || 0);
   const costPrice = Math.max(0, Number(breakdown.costPrice) || 0);
-  const commission = Math.max(0, Number(breakdown.commissionAmount) || 0);
-  const netProfit = Number(breakdown.netProfit) || 0;
+  const netProfit = financialCalculatorService.roundCurrency(
+    salePrice - costPrice
+  );
 
-  const base = salePrice > 0 ? salePrice : costPrice + commission;
-
+  const base = salePrice > 0 ? salePrice : costPrice;
   const costPct = base > 0 ? clampPercent((costPrice / base) * 100) : 0;
-  const commissionPct = base > 0 ? clampPercent((commission / base) * 100) : 0;
+  const profitPct =
+    salePrice > 0 ? Math.round((netProfit / salePrice) * 10000) / 100 : 0;
   const isLoss = netProfit < 0;
+
+  const perPieceSplit = computeProfitSplit({
+    revenue: salePrice,
+    costToReinvest: costPrice,
+  });
 
   const segments = [
     {
       id: "cost",
-      label: "Costo",
+      label: "Inversión",
       amount: costPrice,
       percent: costPct,
       bgClass: "bg-[#27272A] text-white",
@@ -85,21 +88,10 @@ export function ProductProfitChart({
       visible: costPrice > 0,
     },
     {
-      id: "commission",
-      label: "Comisión",
-      amount: commission,
-      percent: commissionPct,
-      bgClass: "bg-amber-400 text-[#18181B]",
-      subTextClass: "text-[#18181B]/75",
-      dotClass: "bg-amber-400",
-      visible: commission > 0,
-    },
-    {
       id: "profit",
       label: isLoss ? "Pérdida" : "Ganancia",
       amount: netProfit,
-      percent:
-        salePrice > 0 ? Math.round((netProfit / salePrice) * 10000) / 100 : 0,
+      percent: profitPct,
       bgClass: isLoss
         ? "bg-red-600 text-white"
         : "bg-emerald-600 text-white",
@@ -119,7 +111,7 @@ export function ProductProfitChart({
     <div className="space-y-1.5">
       <div
         role="img"
-        aria-label={`Distribución del precio: Costo ${financialCalculatorService.formatMXN(costPrice)} (${costPct}%), Comisión ${financialCalculatorService.formatMXN(commission)} (${commissionPct}%), ${isLoss ? "Pérdida" : "Ganancia"} ${financialCalculatorService.formatMXN(netProfit)} (${breakdown.netMarginPercent}%)`}
+        aria-label={`Distribución del precio: Inversión ${financialCalculatorService.formatMXN(costPrice)} (${costPct}%), ${isLoss ? "Pérdida" : "Ganancia"} ${financialCalculatorService.formatMXN(netProfit)} (${profitPct}%)`}
         className={`flex w-full overflow-hidden rounded-xl bg-zinc-200 ${
           isDetailed ? "h-12" : "h-11"
         }`}
@@ -143,7 +135,7 @@ export function ProductProfitChart({
                   flexGrow: Math.max(1, Math.round(weight)),
                   flexBasis: `${weight}%`,
                 }}
-                className={`flex h-full min-w-[56px] flex-col items-center justify-center px-1.5 leading-tight transition-all duration-300 ${seg.bgClass}`}
+                className={`flex h-full min-w-[64px] flex-col items-center justify-center px-2 leading-tight transition-all duration-300 ${seg.bgClass}`}
               >
                 <span className="tabular-nums truncate text-xs font-extrabold">
                   {formatCompactMoney(seg.amount)}
@@ -159,7 +151,6 @@ export function ProductProfitChart({
         )}
       </div>
 
-      {/* Micro-leyenda limpia de 1 sola línea (opcional) */}
       {showLegend && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[11px] font-semibold text-[#52525B]">
           <div className="flex flex-wrap items-center gap-3">
@@ -174,9 +165,39 @@ export function ProductProfitChart({
           </div>
           {isDetailed && (
             <span className="tabular-nums font-bold text-[#18181B]">
-              Margen: {breakdown.netMarginPercent}%
+              Margen: {profitPct}%
             </span>
           )}
+        </div>
+      )}
+
+      {/* Vista rápida del reparto en 3 partes por prenda en el formulario */}
+      {isDetailed && perPieceSplit.netProfit > 0 && (
+        <div className="grid grid-cols-3 gap-1.5 pt-1 text-center text-[11px]">
+          <div className="rounded-lg bg-white px-2 py-1.5 ring-1 ring-[#E4E4E7]">
+            <p className="font-semibold text-[#52525B]">Socia 1</p>
+            <p className="tabular-nums font-extrabold text-emerald-700">
+              {financialCalculatorService.formatMXN(
+                perPieceSplit.sharePartner1
+              )}
+            </p>
+          </div>
+          <div className="rounded-lg bg-white px-2 py-1.5 ring-1 ring-[#E4E4E7]">
+            <p className="font-semibold text-[#52525B]">Socia 2</p>
+            <p className="tabular-nums font-extrabold text-emerald-700">
+              {financialCalculatorService.formatMXN(
+                perPieceSplit.sharePartner2
+              )}
+            </p>
+          </div>
+          <div className="rounded-lg bg-white px-2 py-1.5 ring-1 ring-[#FECDD8]">
+            <p className="font-semibold text-[#E11D62]">Fondo Emp.</p>
+            <p className="tabular-nums font-extrabold text-[#18181B]">
+              {financialCalculatorService.formatMXN(
+                perPieceSplit.shareCompanyFund
+              )}
+            </p>
+          </div>
         </div>
       )}
     </div>

@@ -12,6 +12,10 @@ import {
   Wallet,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import {
+  computeProfitSplit,
+  ProfitSplitCard,
+} from "@/components/admin/profit-split-card";
 import { useStaffSession } from "@/components/admin/staff-session-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +31,9 @@ export interface LiveShiftTotals {
   readonly cashExpenses: number;
   readonly expectedCash: number;
   readonly salesCount: number;
+  readonly totalSalesRevenue: number;
+  readonly totalCostToReinvest: number;
+  readonly unlinkedQuickItemsCount: number;
 }
 
 interface PosCashCloseModalProps {
@@ -87,6 +94,16 @@ export function PosCashCloseModal({
       effectiveCountedCash - totals.expectedCash
     );
   }, [effectiveCountedCash, totals.expectedCash]);
+
+  const shiftProfitSplit = useMemo(
+    () =>
+      computeProfitSplit({
+        revenue: totals.totalSalesRevenue,
+        costToReinvest: totals.totalCostToReinvest,
+        expenses: totals.cashExpenses,
+      }),
+    [totals.totalSalesRevenue, totals.totalCostToReinvest, totals.cashExpenses]
+  );
 
   const handleConfirmClose = () => {
     setErrorMsg(null);
@@ -174,6 +191,14 @@ export function PosCashCloseModal({
       `-------------------------`,
       `Ventas tarjeta: ${financialCalculatorService.formatMXN(Number(closedReceipt.total_card_sales))}`,
       `Ventas transferencia: ${financialCalculatorService.formatMXN(Number(closedReceipt.total_transfer_sales))}`,
+      `-------------------------`,
+      `REPARTO DE GANANCIAS (÷ 3)`,
+      `Inversión a reponer (Costo): ${financialCalculatorService.formatMXN(shiftProfitSplit.costToReinvest)}`,
+      `Ganancia neta a repartir: ${financialCalculatorService.formatMXN(shiftProfitSplit.netProfit)}`,
+      `• Socia 1 (1/3): ${financialCalculatorService.formatMXN(shiftProfitSplit.sharePartner1)}`,
+      `• Socia 2 (1/3): ${financialCalculatorService.formatMXN(shiftProfitSplit.sharePartner2)}`,
+      `• Fondo Empresa (1/3): ${financialCalculatorService.formatMXN(shiftProfitSplit.shareCompanyFund)}`,
+      `Total a guardar en boutique (Inversión + Fondo): ${financialCalculatorService.formatMXN(shiftProfitSplit.totalToReinvest)}`,
       closedReceipt.notes ? `Notas: ${closedReceipt.notes}` : "",
     ]
       .filter(Boolean)
@@ -315,6 +340,13 @@ export function PosCashCloseModal({
               </div>
             </div>
 
+            <ProfitSplitCard
+              title="Inversión y reparto de ganancias del corte"
+              subtitle="El costo se aparta para volver a invertir; la ganancia se divide en 3 partes."
+              summary={shiftProfitSplit}
+              unlinkedQuickItemsCount={totals.unlinkedQuickItemsCount}
+            />
+
             <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4E4E7] pt-4 sm:flex-row sm:justify-end">
               <Button
                 type="button"
@@ -415,6 +447,14 @@ export function PosCashCloseModal({
                 </span>
               </div>
             </div>
+
+            {/* Reparto de ganancias del turno en 3 partes + Inversión a reponer */}
+            <ProfitSplitCard
+              title="Inversión y reparto de ganancias del turno"
+              subtitle="Ve exactamente cuánto se reinvierte en mercancía y cuánto corresponde a cada parte."
+              summary={shiftProfitSplit}
+              unlinkedQuickItemsCount={totals.unlinkedQuickItemsCount}
+            />
 
             {/* Paso 2: Conteo físico */}
             <div>

@@ -2,6 +2,7 @@
 
 import {
   AlertCircle,
+  Archive,
   ArrowLeft,
   Pencil,
   Plus,
@@ -71,7 +72,7 @@ const EMPTY_FORM: ProductFormState = {
   cost_price: "",
   sale_price: "",
   commission_type: "percentage",
-  commission_value: "10",
+  commission_value: "0",
   stock: "1",
   size: "",
   color: "",
@@ -85,6 +86,9 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
   const searchParams = useSearchParams();
   const [products, setProducts] = useState<Product[]>([...initialProducts]);
   const [search, setSearch] = useState("");
+  const [stockFilter, setStockFilter] = useState<"disponibles" | "archivados">(
+    "disponibles"
+  );
   const [viewMode, setViewMode] = useState<AdminViewMode>("cards");
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -112,26 +116,34 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
     return financialCalculatorService.calculateProductBreakdown({
       costPrice: Number(form.cost_price) || 0,
       salePrice: Number(form.sale_price) || 0,
-      commissionType: form.commission_type,
-      commissionValue: Number(form.commission_value) || 0,
+      commissionType: "percentage",
+      commissionValue: 0,
     });
-  }, [
-    form.cost_price,
-    form.sale_price,
-    form.commission_type,
-    form.commission_value,
-  ]);
+  }, [form.cost_price, form.sale_price]);
+
+  const availableCount = useMemo(
+    () => products.filter((p) => p.stock > 0).length,
+    [products]
+  );
+
+  const archivedCount = useMemo(
+    () => products.filter((p) => p.stock <= 0).length,
+    [products]
+  );
 
   const filteredProducts = useMemo(() => {
+    const byStock = products.filter((p) =>
+      stockFilter === "archivados" ? p.stock <= 0 : p.stock > 0
+    );
     const q = search.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
+    if (!q) return byStock;
+    return byStock.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q)
     );
-  }, [products, search]);
+  }, [products, search, stockFilter]);
 
   const closeForm = useCallback(() => {
     setIsFormOpen(false);
@@ -224,8 +236,8 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
         category: form.category,
         cost_price: Number(form.cost_price),
         sale_price: Number(form.sale_price),
-        commission_type: form.commission_type,
-        commission_value: Number(form.commission_value) || 0,
+        commission_type: "percentage" as CommissionType,
+        commission_value: 0,
         stock: Math.max(0, Math.trunc(Number(form.stock) || 0)),
         size: form.size.trim() || null,
         color: form.color.trim() || null,
@@ -587,8 +599,8 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
             />
           </div>
 
-          {/* Campos financieros */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Campos financieros (sin comisión) */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
                 Costo inversión ($) *
@@ -629,45 +641,6 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                   }))
                 }
                 placeholder="0.00"
-                className="tabular-nums w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                Tipo comisión
-              </label>
-              <select
-                value={form.commission_type}
-                onChange={(event) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    commission_type: event.target.value as CommissionType,
-                  }))
-                }
-                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
-              >
-                <option value="percentage">Porcentaje (%)</option>
-                <option value="fixed">Monto fijo ($)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                Valor comisión
-              </label>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
-                value={form.commission_value}
-                onChange={(event) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    commission_value: event.target.value,
-                  }))
-                }
                 className="tabular-nums w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-base text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none sm:py-2.5 sm:text-sm"
               />
             </div>
@@ -753,6 +726,42 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
         </Button>
       </div>
 
+      {/* Pestañas: Disponibles (stock > 0) vs Archivados (stock = 0) */}
+      <div
+        role="tablist"
+        aria-label="Filtrar inventario por disponibilidad"
+        className="grid max-w-md grid-cols-2 gap-1 rounded-2xl bg-zinc-200/70 p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={stockFilter === "disponibles"}
+          onClick={() => setStockFilter("disponibles")}
+          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold transition-all sm:text-sm ${
+            stockFilter === "disponibles"
+              ? "bg-white text-[#E11D62] shadow-xs"
+              : "text-[#52525B] hover:text-[#18181B]"
+          }`}
+        >
+          <span>Disponibles ({availableCount})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={stockFilter === "archivados"}
+          onClick={() => setStockFilter("archivados")}
+          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold transition-all sm:text-sm ${
+            stockFilter === "archivados"
+              ? "bg-white text-[#18181B] shadow-xs"
+              : "text-[#52525B] hover:text-[#18181B]"
+          }`}
+        >
+          <Archive className="h-4 w-4" />
+          <span>Archivados ({archivedCount})</span>
+        </button>
+      </div>
+
       {/* Buscador + Leyenda general de colores + Selector de vista */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-[220px] flex-1 flex-wrap items-center gap-2.5">
@@ -784,8 +793,9 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
       {viewMode === "cards" ? (
         filteredProducts.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-white p-12 text-center text-sm text-[#52525B]">
-            No hay productos registrados todavía. Crea el primero con el botón
-            superior.
+            {stockFilter === "archivados"
+              ? "No hay artículos archivados (en stock 0). Cuando se agote una prenda aparecerá aquí automáticamente."
+              : "No hay productos disponibles con stock. Crea el primero con el botón superior."}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -794,8 +804,8 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                 financialCalculatorService.calculateProductBreakdown({
                   costPrice: Number(product.cost_price),
                   salePrice: Number(product.sale_price),
-                  commissionType: product.commission_type,
-                  commissionValue: Number(product.commission_value),
+                  commissionType: "percentage",
+                  commissionValue: 0,
                 });
 
               return (
@@ -887,7 +897,6 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                 <th className="px-4 py-3.5">Stock</th>
                 <th className="px-4 py-3.5">Costo</th>
                 <th className="px-4 py-3.5">Precio Venta</th>
-                <th className="px-4 py-3.5">Comisión</th>
                 <th className="px-4 py-3.5">Ganancia Neta</th>
                 <th className="px-4 py-3.5 text-right">Acciones</th>
               </tr>
@@ -896,11 +905,12 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
               {filteredProducts.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={7}
                     className="px-6 py-12 text-center text-sm text-[#52525B]"
                   >
-                    No hay productos registrados todavía. Crea el primero con el
-                    botón superior.
+                    {stockFilter === "archivados"
+                      ? "No hay artículos archivados (stock en 0)."
+                      : "No hay productos disponibles con stock todavía."}
                   </td>
                 </tr>
               ) : (
@@ -909,8 +919,8 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                     financialCalculatorService.calculateProductBreakdown({
                       costPrice: Number(product.cost_price),
                       salePrice: Number(product.sale_price),
-                      commissionType: product.commission_type,
-                      commissionValue: Number(product.commission_value),
+                      commissionType: "percentage",
+                      commissionValue: 0,
                     });
 
                   return (
@@ -965,18 +975,6 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                         {financialCalculatorService.formatMXN(
                           breakdown.salePrice
                         )}
-                      </td>
-                      <td className="px-4 py-4 text-[#52525B]">
-                        {financialCalculatorService.formatMXN(
-                          breakdown.commissionAmount
-                        )}
-                        <span className="ml-1 text-[11px] text-[#71717A]">
-                          (
-                          {product.commission_type === "percentage"
-                            ? `${product.commission_value}%`
-                            : "Fija"}
-                          )
-                        </span>
                       </td>
                       <td className="px-4 py-4">
                         <span

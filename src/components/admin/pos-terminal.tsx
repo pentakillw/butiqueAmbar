@@ -43,6 +43,10 @@ import {
 import { PosExpenseModal } from "@/components/admin/pos-expense-modal";
 import { PosLayawaysSection } from "@/components/admin/pos-layaways-section";
 import { PosLinkItemView } from "@/components/admin/pos-link-item-view";
+import {
+  computeProfitSplit,
+  ProfitSplitCard,
+} from "@/components/admin/profit-split-card";
 import { useStaffSession } from "@/components/admin/staff-session-context";
 import {
   ViewModeToggle,
@@ -276,7 +280,7 @@ export function PosTerminal({
     [shifts]
   );
 
-  // Cálculo en tiempo real del turno abierto
+  // Cálculo en tiempo real del turno abierto (efectivo, métodos y reparto de ganancias)
   const liveShiftTotals = useMemo<LiveShiftTotals>(() => {
     if (!currentShift) {
       return {
@@ -286,6 +290,9 @@ export function PosTerminal({
         cashExpenses: 0,
         expectedCash: 0,
         salesCount: 0,
+        totalSalesRevenue: 0,
+        totalCostToReinvest: 0,
+        unlinkedQuickItemsCount: 0,
       };
     }
 
@@ -293,12 +300,19 @@ export function PosTerminal({
     let transferSales = 0;
     let cardSales = 0;
     let salesCount = 0;
+    let totalCostToReinvest = 0;
+    let unlinkedQuickItemsCount = 0;
 
     for (const sale of sales) {
       if (sale.status === "Cancelada") continue;
 
       if (sale.sale_type === "contado" && sale.shift_id === currentShift.id) {
         salesCount += 1;
+        totalCostToReinvest += Number(sale.total_cost);
+        unlinkedQuickItemsCount += sale.pos_sale_items.filter(
+          (i) => i.product_id === null
+        ).length;
+
         if (sale.payment_method === "efectivo") {
           cashSales += Number(sale.amount_paid);
         }
@@ -311,18 +325,34 @@ export function PosTerminal({
       }
 
       if (sale.sale_type === "apartado") {
+        let hadShiftPayment = false;
+        const saleTotal = Number(sale.total_amount) || 0;
+        const saleCost = Number(sale.total_cost) || 0;
+
         for (const payment of sale.layaway_payments) {
           if (payment.shift_id !== currentShift.id) continue;
+          hadShiftPayment = true;
           salesCount += 1;
+          const paymentAmt = Number(payment.amount);
+          if (saleTotal > 0) {
+            totalCostToReinvest += saleCost * (paymentAmt / saleTotal);
+          }
+
           if (payment.payment_method === "efectivo") {
-            cashSales += Number(payment.amount);
+            cashSales += paymentAmt;
           }
           if (payment.payment_method === "transferencia") {
-            transferSales += Number(payment.amount);
+            transferSales += paymentAmt;
           }
           if (payment.payment_method === "tarjeta") {
-            cardSales += Number(payment.amount);
+            cardSales += paymentAmt;
           }
+        }
+
+        if (hadShiftPayment) {
+          unlinkedQuickItemsCount += sale.pos_sale_items.filter(
+            (i) => i.product_id === null
+          ).length;
         }
       }
     }
@@ -339,6 +369,9 @@ export function PosTerminal({
     const expectedCash = financialCalculatorService.roundCurrency(
       Number(currentShift.opening_cash) + cashSales - cashExpenses
     );
+    const totalSalesRevenue = financialCalculatorService.roundCurrency(
+      cashSales + transferSales + cardSales
+    );
 
     return {
       cashSales: financialCalculatorService.roundCurrency(cashSales),
@@ -347,13 +380,88 @@ export function PosTerminal({
       cashExpenses: financialCalculatorService.roundCurrency(cashExpenses),
       expectedCash,
       salesCount,
+      totalSalesRevenue,
+      totalCostToReinvest:
+        financialCalculatorService.roundCurrency(totalCostToReinvest),
+      unlinkedQuickItemsCount,
     };
   }, [currentShift, sales, movements]);
+
+  const shiftProfitSplit = useMemo(
+    () =>
+      computeProfitSplit({
+        revenue: liveShiftTotals.totalSalesRevenue,
+        costToReinvest: liveShiftTotals.totalCostToReinvest,
+        expenses: liveShiftTotals.cashExpenses,
+      }),
+    [liveShiftTotals]
+  );
+
+  // Ganancias acumuladas del día de hoy (todas las ventas y abonos cobrados hoy)
+  const todaySalesProfit = useMemo(() => {
+    const now = new Date();
+    const isToday = (iso: string) => {
+      const d = new Date(iso);
+      return (
+        d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth() &&
+        d.getDate() === now.getDate()
+      );
+    };
+
+    let revenue = 0;
+    let costToReinvest = 0;
+    let unlinked = 0;
+
+    for (const sale of sales) {
+      if (sale.status === "Cancelada") continue;
+
+      if (sale.sale_type === "contado" && isToday(sale.created_at)) {
+        revenue += Number(sale.amount_paid);
+        costToReinvest += Number(sale.total_cost);
+        unlinked += sale.pos_sale_items.filter(
+          (i) => i.product_id === null
+        ).length;
+      } else if (sale.sale_type === "apartado") {
+        const saleTotal = Number(sale.total_amount) || 0;
+        const saleCost = Number(sale.total_cost) || 0;
+        let hadTodayPayment = false;
+        for (const p of sale.layaway_payments) {
+          if (!isToday(p.created_at)) continue;
+          hadTodayPayment = true;
+          const amt = Number(p.amount);
+          revenue += amt;
+          if (saleTotal > 0) {
+            costToReinvest += saleCost * (amt / saleTotal);
+          }
+        }
+        if (hadTodayPayment) {
+          unlinked += sale.pos_sale_items.filter(
+            (i) => i.product_id === null
+          ).length;
+        }
+      }
+    }
+
+    const todayExpenses = movements
+      .filter((m) => m.movement_type === "salida" && isToday(m.created_at))
+      .reduce((acc, m) => acc + Number(m.amount), 0);
+
+    return {
+      summary: computeProfitSplit({
+        revenue,
+        costToReinvest,
+        expenses: todayExpenses,
+      }),
+      unlinkedCount: unlinked,
+    };
+  }, [sales, movements]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
-      if (!p.is_active) return false;
+      // Artículos en 0 se van automáticamente a Archivados (Inventario) y no saturan el POS
+      if (!p.is_active || p.stock <= 0) return false;
       if (category !== "todas" && p.category !== category) return false;
       if (q) {
         return (
@@ -3084,7 +3192,15 @@ export function PosTerminal({
       {/* TAB 3: HISTORIAL DE VENTAS                                          */}
       {/* =================================================================== */}
       {activeTab === "historial" && (
-        <div className="space-y-3">
+        <div className="space-y-3.5">
+          {/* Ganancias de hoy divididas en 3 partes + Inversión a reponer */}
+          <ProfitSplitCard
+            title="Ganancias de hoy (Reparto en 3 partes)"
+            subtitle="Inversión apartada para volver a comprar + ganancia dividida entre Socia 1, Socia 2 y Fondo Empresa."
+            summary={todaySalesProfit.summary}
+            unlinkedQuickItemsCount={todaySalesProfit.unlinkedCount}
+          />
+
           {pendingUnlinkedItemsCount > 0 && (
             <div className="flex flex-col gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-2.5">
@@ -3391,6 +3507,14 @@ export function PosTerminal({
               </Button>
             </div>
           </section>
+
+          {/* Inversión a reponer y reparto en 3 partes del turno actual */}
+          <ProfitSplitCard
+            title="Inversión y reparto de ganancias del turno"
+            subtitle="Control en vivo para apartar lo invertido y repartir la utilidad entre las 3 partes."
+            summary={shiftProfitSplit}
+            unlinkedQuickItemsCount={liveShiftTotals.unlinkedQuickItemsCount}
+          />
 
           {/* Gastos del turno y recientes */}
           <section className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-6">
