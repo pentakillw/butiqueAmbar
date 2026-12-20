@@ -7,6 +7,29 @@ import { financialCalculatorService } from "@/services/financial-calculator.serv
 interface ProductProfitChartProps {
   readonly breakdown: ProductFinancialBreakdown;
   readonly variant?: "compact" | "detailed";
+  readonly showLegend?: boolean;
+}
+
+export function ProductProfitLegend() {
+  return (
+    <div
+      aria-label="Referencia de colores de rentabilidad"
+      className="inline-flex flex-wrap items-center gap-3 rounded-full border border-[#E4E4E7] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#52525B]"
+    >
+      <span className="inline-flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-full bg-[#27272A]" />
+        <span>Costo</span>
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+        <span>Comisión</span>
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+        <span>Ganancia</span>
+      </span>
+    </div>
+  );
 }
 
 function clampPercent(value: number): number {
@@ -37,6 +60,7 @@ function formatCompactPercent(pct: number): string {
 export function ProductProfitChart({
   breakdown,
   variant = "compact",
+  showLegend = true,
 }: ProductProfitChartProps) {
   const salePrice = Math.max(0, Number(breakdown.salePrice) || 0);
   const costPrice = Math.max(0, Number(breakdown.costPrice) || 0);
@@ -135,24 +159,26 @@ export function ProductProfitChart({
         )}
       </div>
 
-      {/* Micro-leyenda limpia de 1 sola línea (sin repetir números) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[11px] font-semibold text-[#52525B]">
-        <div className="flex flex-wrap items-center gap-3">
-          {segments.map((seg) => (
-            <span key={seg.id} className="inline-flex items-center gap-1.5">
-              <span
-                className={`h-2 w-2 shrink-0 rounded-full ${seg.dotClass}`}
-              />
-              <span>{seg.label}</span>
+      {/* Micro-leyenda limpia de 1 sola línea (opcional) */}
+      {showLegend && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[11px] font-semibold text-[#52525B]">
+          <div className="flex flex-wrap items-center gap-3">
+            {segments.map((seg) => (
+              <span key={seg.id} className="inline-flex items-center gap-1.5">
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${seg.dotClass}`}
+                />
+                <span>{seg.label}</span>
+              </span>
+            ))}
+          </div>
+          {isDetailed && (
+            <span className="tabular-nums font-bold text-[#18181B]">
+              Margen: {breakdown.netMarginPercent}%
             </span>
-          ))}
+          )}
         </div>
-        {isDetailed && (
-          <span className="tabular-nums font-bold text-[#18181B]">
-            Margen: {breakdown.netMarginPercent}%
-          </span>
-        )}
-      </div>
+      )}
     </div>
   );
 

@@ -11,7 +11,10 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ProductPhotoStudio } from "@/components/admin/product-photo-studio";
-import { ProductProfitChart } from "@/components/admin/product-profit-chart";
+import {
+  ProductProfitChart,
+  ProductProfitLegend,
+} from "@/components/admin/product-profit-chart";
 import {
   ViewModeToggle,
   type AdminViewMode,
@@ -552,17 +555,20 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
         </Button>
       </div>
 
-      {/* Buscador + Selector de vista (Tarjetas por defecto en móvil) */}
+      {/* Buscador + Leyenda general de colores + Selector de vista */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative min-w-[220px] flex-1 max-w-md">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
-          <input
-            type="text"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Buscar por nombre, SKU o categoría..."
-            className="w-full rounded-full border border-[#E4E4E7] bg-white py-2.5 pl-10 pr-4 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
-          />
+        <div className="flex min-w-[220px] flex-1 flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[220px] flex-1 max-w-md">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
+            <input
+              type="text"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Buscar por nombre, SKU o categoría..."
+              className="w-full rounded-full border border-[#E4E4E7] bg-white py-2.5 pl-10 pr-4 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
+            />
+          </div>
+          {viewMode === "cards" && <ProductProfitLegend />}
         </div>
         <ViewModeToggle mode={viewMode} onChange={setViewMode} />
       </div>
@@ -626,7 +632,11 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                     </div>
                   </div>
 
-                  <ProductProfitChart breakdown={breakdown} variant="compact" />
+                  <ProductProfitChart
+                    breakdown={breakdown}
+                    variant="compact"
+                    showLegend={false}
+                  />
 
                   <div className="mt-3 flex items-center justify-between border-t border-[#F4F4F5] pt-3">
                     <span className="text-xs font-bold text-[#52525B]">
