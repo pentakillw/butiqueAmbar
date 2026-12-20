@@ -161,9 +161,10 @@ export function PosTerminal({
   const [isOpeningCash, setIsOpeningCash] = useState(false);
   const [showClosedHistory, setShowClosedHistory] = useState(false);
 
-  // Modales de Caja (Corte y Gasto)
+  // Modales de Caja (Corte, Gasto y Salida del POS)
   const [isCloseShiftModalOpen, setIsCloseShiftModalOpen] = useState(false);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  const [isExitPosModalOpen, setIsExitPosModalOpen] = useState(false);
 
   // Estado principal del POS
   const [activeTab, setActiveTab] = useState<PosTab>("vender");
@@ -482,6 +483,7 @@ export function PosTerminal({
   const isAnyFormOpen =
     isExpenseModalOpen ||
     isCloseShiftModalOpen ||
+    isExitPosModalOpen ||
     isCheckoutOpen ||
     Boolean(paymentSale) ||
     Boolean(linkingTarget);
@@ -2420,17 +2422,15 @@ export function PosTerminal({
 
   return (
     <div className="space-y-3.5">
-      {/* ENCABEZADO ULTRA-LIMPIO DE UNA SOLA FILA CON BOTÓN DE REGRESAR AL PANEL + ACCIONES DISCRETAS */}
+      {/* ENCABEZADO ULTRA-LIMPIO DE UNA SOLA FILA: SALIR (←) + TÍTULO + POINT + GASTO */}
       <div className="flex items-center justify-between gap-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
-            onClick={() =>
-              window.dispatchEvent(new CustomEvent("ambar:open-admin-menu"))
-            }
-            aria-label="Regresar al menú de apartados"
-            title="Ir a otros apartados"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E4E4E7] bg-white text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95 lg:hidden"
+            onClick={() => setIsExitPosModalOpen(true)}
+            aria-label="Salir del Punto de Venta o cerrar caja"
+            title="Salir del Punto de Venta"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E4E4E7] bg-white text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
@@ -2453,7 +2453,7 @@ export function PosTerminal({
           </div>
         </div>
 
-        {/* Acciones discretas por ícono en móvil, ícono + texto en escritorio */}
+        {/* Acciones discretas sin botones duplicados (Corte vive en Salir ← y en la pestaña Caja) */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
@@ -2494,17 +2494,6 @@ export function PosTerminal({
           >
             <ArrowDownCircle className="h-4 w-4 text-[#E11D62]" />
             <span className="hidden text-xs font-bold sm:inline">Gasto</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsCloseShiftModalOpen(true)}
-            aria-label="Realizar corte y cerrar caja"
-            title="Corte / Cerrar caja"
-            className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#18181B] px-3 text-xs font-extrabold text-white shadow-xs transition-all hover:bg-[#E11D62] active:scale-95 sm:px-3.5"
-          >
-            <Lock className="h-3.5 w-3.5 text-[#FF6B8B]" />
-            <span>Corte</span>
           </button>
         </div>
       </div>
@@ -3444,6 +3433,98 @@ export function PosTerminal({
               </div>
             )}
           </section>
+        </div>
+      )}
+
+      {isExitPosModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exit-pos-modal-title"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/55 p-4 backdrop-blur-xs sm:items-center"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[#E4E4E7] bg-white shadow-2xl">
+            <div className="p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF0F4] text-[#E11D62]">
+                  <Lock className="h-6 w-6" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsExitPosModalOpen(false)}
+                  aria-label="Cerrar ventana"
+                  className="rounded-xl p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <h2
+                id="exit-pos-modal-title"
+                className="mt-4 text-lg font-extrabold text-[#18181B]"
+              >
+                ¿Deseas cerrar tu caja antes de salir?
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#52525B]">
+                Puedes dejar el Punto de Venta abierto para seguir cobrando al
+                regresar, o realizar tu corte de caja ahora mismo.
+              </p>
+
+              <div className="mt-4 flex items-center justify-between rounded-2xl bg-[#F8F9FA] px-4 py-3 text-sm">
+                <span className="font-semibold text-[#52525B]">
+                  Efectivo en caja
+                </span>
+                <span className="tabular-nums text-base font-extrabold text-[#18181B]">
+                  {financialCalculatorService.formatMXN(
+                    liveShiftTotals.expectedCash
+                  )}
+                </span>
+              </div>
+
+              <div className="mt-5 space-y-2.5">
+                <Button
+                  type="button"
+                  size="lg"
+                  className="w-full"
+                  onClick={() => {
+                    setIsExitPosModalOpen(false);
+                    if (window.innerWidth < 1024) {
+                      window.dispatchEvent(
+                        new CustomEvent("ambar:open-admin-menu")
+                      );
+                    } else {
+                      router.push("/admin");
+                    }
+                  }}
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Salir y dejar caja abierta</span>
+                </Button>
+
+                <Button
+                  type="button"
+                  size="lg"
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => {
+                    setIsExitPosModalOpen(false);
+                    setIsCloseShiftModalOpen(true);
+                  }}
+                >
+                  <Lock className="h-4 w-4 text-[#FF6B8B]" />
+                  <span>Hacer corte y cerrar caja</span>
+                </Button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsExitPosModalOpen(false)}
+                  className="w-full rounded-xl py-2.5 text-sm font-bold text-[#52525B] transition-colors hover:bg-[#F8F9FA] hover:text-[#18181B]"
+                >
+                  Seguir vendiendo
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

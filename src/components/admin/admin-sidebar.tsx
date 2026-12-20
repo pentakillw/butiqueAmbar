@@ -1,15 +1,12 @@
 "use client";
 
 import {
-  ArrowDownCircle,
   BarChart3,
   Heart,
   LayoutDashboard,
-  Lock,
   Megaphone,
   Menu,
   Package,
-  PackagePlus,
   ReceiptText,
   ShoppingBag,
   Store,
@@ -220,97 +217,39 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
           <div className="flex items-center gap-2">
             <PwaInstallButton variant="dark" compact />
             <AdminProfileMenu userEmail={userEmail} compact />
-            <button
-              type="button"
-              onClick={() => setMobileOpen((prev) => !prev)}
-              aria-label="Abrir menú administrativo"
-              className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-white hover:border-[#E11D62]"
-            >
-              {mobileOpen ? (
-                <X className="h-4 w-4" />
-              ) : (
-                <Menu className="h-4 w-4" />
-              )}
-            </button>
           </div>
         </div>
       )}
 
-      {/* Menú móvil: en modo POS se abre como drawer limpio a pantalla completa; en otras secciones desplegable */}
-      {mobileOpen &&
-        (isPosMode ? (
-          <div className="fixed inset-0 z-50 flex flex-col bg-[#18181B] text-white lg:hidden">
-            <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E11D62] text-white">
-                  <Heart className="h-4 w-4 fill-white" />
-                </span>
-                <span className="text-base font-extrabold tracking-tight">
-                  Boutique <span className="text-[#FF2E5B]">Ámbar</span>
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <AdminProfileMenu userEmail={userEmail} compact />
-                <button
-                  type="button"
-                  onClick={() => setMobileOpen(false)}
-                  aria-label="Cerrar menú y volver al Punto de Venta"
-                  className="rounded-xl border border-zinc-700 bg-zinc-900 p-2 text-white hover:border-[#E11D62]"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
+      {/* Menú móvil unificado a pantalla completa (sin duplicar accesos rápidos ni botón hamburguesa arriba) */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-[#18181B] text-white lg:hidden">
+          <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E11D62] text-white">
+                <Heart className="h-4 w-4 fill-white" />
+              </span>
+              <span className="text-base font-extrabold tracking-tight">
+                Boutique <span className="text-[#FF2E5B]">Ámbar</span>
+              </span>
             </div>
-            <div className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
-              {renderSections(true)}
+            <div className="flex items-center gap-2">
+              <AdminProfileMenu userEmail={userEmail} compact />
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Cerrar menú"
+                className="rounded-xl border border-zinc-700 bg-zinc-900 p-2 text-white hover:border-[#E11D62]"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
           </div>
-        ) : (
-          <div className="max-h-[78dvh] overflow-y-auto border-b border-zinc-800 bg-[#18181B] lg:hidden">
-            <div className="border-b border-zinc-800 px-4 py-3.5">
-              <p className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-zinc-400">
-                Accesos rápidos
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <Link
-                  href="/admin/pos?tab=vender"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center gap-2 rounded-xl bg-[#E11D62] px-3 py-2.5 text-xs font-extrabold text-white"
-                >
-                  <Store className="h-4 w-4 shrink-0" />
-                  <span>Nueva venta</span>
-                </Link>
-                {hasPermission("can_manage_inventory") && (
-                  <Link
-                    href="/admin/inventario?action=nuevo"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-white"
-                  >
-                    <PackagePlus className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
-                    <span>Nuevo artículo</span>
-                  </Link>
-                )}
-                <Link
-                  href="/admin/pos?tab=caja&action=gasto"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-white"
-                >
-                  <ArrowDownCircle className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
-                  <span>Registrar gasto</span>
-                </Link>
-                <Link
-                  href="/admin/pos?tab=caja&action=corte"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-white"
-                >
-                  <Lock className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
-                  <span>Corte de caja</span>
-                </Link>
-              </div>
-            </div>
+          <div className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
             {renderSections(true)}
           </div>
-        ))}
+        </div>
+      )}
 
       {/* Sidebar escritorio limpio sin bloque de perfil abajo */}
       <aside className="hidden w-72 shrink-0 flex-col border-r border-zinc-800 bg-[#18181B] text-white lg:flex">
