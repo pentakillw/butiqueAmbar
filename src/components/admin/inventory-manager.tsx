@@ -3,7 +3,6 @@
 import {
   AlertCircle,
   ArrowLeft,
-  Calculator,
   Pencil,
   Plus,
   Search,
@@ -12,6 +11,7 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ProductPhotoStudio } from "@/components/admin/product-photo-studio";
+import { ProductProfitChart } from "@/components/admin/product-profit-chart";
 import {
   ViewModeToggle,
   type AdminViewMode,
@@ -484,49 +484,8 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
             </div>
           </div>
 
-          {/* Panel de cálculo financiero en vivo */}
-          <div className="rounded-2xl border border-[#FECDD8] bg-[#F8F9FA] p-4">
-            <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#E11D62]">
-              <Calculator className="h-4 w-4" />
-              <span>Cálculo financiero en vivo (por prenda)</span>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl bg-white p-3">
-                <p className="text-[11px] text-[#52525B]">Comisión ($)</p>
-                <p className="tabular-nums mt-1 text-base font-semibold text-[#18181B]">
-                  {financialCalculatorService.formatMXN(
-                    liveBreakdown.commissionAmount
-                  )}
-                </p>
-              </div>
-              <div className="rounded-xl bg-white p-3">
-                <p className="text-[11px] text-[#52525B]">Ganancia Neta ($)</p>
-                <p
-                  className={`tabular-nums mt-1 text-base font-semibold ${
-                    liveBreakdown.isProfitable
-                      ? "text-[#059669]"
-                      : "text-[#DC2626]"
-                  }`}
-                >
-                  {financialCalculatorService.formatMXN(
-                    liveBreakdown.netProfit
-                  )}
-                </p>
-              </div>
-              <div className="rounded-xl bg-white p-3">
-                <p className="text-[11px] text-[#52525B]">Margen Neto</p>
-                <p className="tabular-nums mt-1 text-base font-semibold text-[#18181B]">
-                  {liveBreakdown.netMarginPercent}%
-                </p>
-              </div>
-              <div className="rounded-xl bg-white p-3">
-                <p className="text-[11px] text-[#52525B]">ROI s/ Costo</p>
-                <p className="tabular-nums mt-1 text-base font-semibold text-[#18181B]">
-                  {liveBreakdown.roiPercent}%
-                </p>
-              </div>
-            </div>
-          </div>
+          {/* Gráfica horizontal de cálculo financiero en vivo */}
+          <ProductProfitChart breakdown={liveBreakdown} variant="detailed" />
 
           {/* Estudio fotográfico con IA para quitar fondo y encuadrar */}
           <ProductPhotoStudio
@@ -667,42 +626,11 @@ export function InventoryManager({ initialProducts }: InventoryManagerProps) {
                     </div>
                   </div>
 
-                  <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#F8F9FA] p-2.5 text-center text-[11px]">
-                    <div>
-                      <p className="text-[#52525B]">Costo</p>
-                      <p className="font-bold text-[#18181B]">
-                        {financialCalculatorService.formatMXN(
-                          breakdown.costPrice
-                        )}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[#52525B]">Comisión</p>
-                      <p className="font-bold text-[#18181B]">
-                        {financialCalculatorService.formatMXN(
-                          breakdown.commissionAmount
-                        )}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[#52525B]">Ganancia</p>
-                      <p
-                        className={`font-extrabold ${
-                          breakdown.isProfitable
-                            ? "text-[#059669]"
-                            : "text-[#DC2626]"
-                        }`}
-                      >
-                        {financialCalculatorService.formatMXN(
-                          breakdown.netProfit
-                        )}
-                      </p>
-                    </div>
-                  </div>
+                  <ProductProfitChart breakdown={breakdown} variant="compact" />
 
-                  <div className="mt-3.5 flex items-center justify-between border-t border-[#F4F4F5] pt-3">
-                    <span className="text-[11px] font-bold text-[#52525B]">
-                      Margen neto: {breakdown.netMarginPercent}%
+                  <div className="mt-3 flex items-center justify-between border-t border-[#F4F4F5] pt-3">
+                    <span className="text-xs font-bold text-[#52525B]">
+                      ROI: {breakdown.roiPercent}%
                     </span>
                     <div className="flex items-center gap-1.5">
                       <button
