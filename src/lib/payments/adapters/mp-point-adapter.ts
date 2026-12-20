@@ -86,7 +86,6 @@ export class MercadoPagoPointAdapter implements PointPaymentAdapter {
 
     const body = {
       amount: amountInCents,
-      description: params.description.slice(0, 120),
       additional_info: {
         external_reference: params.orderFolio,
         print_on_terminal: Boolean(params.printOnTerminal ?? false),
