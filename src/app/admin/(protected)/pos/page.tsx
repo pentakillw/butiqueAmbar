@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { PosTerminal } from "@/components/admin/pos-terminal";
+import { resolvePaymentRuntimeMode } from "@/lib/payments/mp-config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { PosRepository } from "@/repositories/pos.repository";
 import { ProductRepository } from "@/repositories/product.repository";
@@ -25,6 +26,7 @@ export default async function AdminPosPage() {
         initialSales={sales}
         initialShifts={shifts}
         initialMovements={movements}
+        paymentRuntimeMode={resolvePaymentRuntimeMode()}
       />
     </Suspense>
   );

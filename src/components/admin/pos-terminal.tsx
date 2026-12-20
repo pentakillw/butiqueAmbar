@@ -17,6 +17,7 @@ import {
   ReceiptText,
   Search,
   ShoppingBag,
+  Smartphone,
   Store,
   Trash2,
   Unlock,
@@ -25,6 +26,9 @@ import {
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { PointHealthModal } from "@/components/admin/pos-checkout/point-health-modal";
+import { PointWaitingModal } from "@/components/admin/pos-checkout/point-waiting-modal";
+import { PosTicketModal } from "@/components/admin/pos-checkout/pos-ticket-modal";
 import {
   PosCashCloseModal,
   type LiveShiftTotals,
@@ -42,6 +46,7 @@ import {
   PRODUCT_CATEGORIES,
 } from "@/domain/constants/store.constants";
 import type { PaymentMethod } from "@/domain/types/order.types";
+import type { PosOrderWithDetails } from "@/domain/types/pos-checkout.types";
 import type {
   CashMovement,
   CashShift,
@@ -59,6 +64,7 @@ interface PosTerminalProps {
   readonly initialSales: readonly PosSaleWithDetails[];
   readonly initialShifts: readonly CashShift[];
   readonly initialMovements: readonly CashMovement[];
+  readonly paymentRuntimeMode?: "MOCK" | "SANDBOX" | "PRODUCTION";
 }
 
 interface PosCartItem {
@@ -75,6 +81,7 @@ export function PosTerminal({
   initialSales,
   initialShifts,
   initialMovements,
+  paymentRuntimeMode = "PRODUCTION",
 }: PosTerminalProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -128,6 +135,46 @@ export function PosTerminal({
   const [abonoAmount, setAbonoAmount] = useState("");
   const [abonoMethod, setAbonoMethod] = useState<PaymentMethod>("efectivo");
   const [isSavingAbono, setIsSavingAbono] = useState(false);
+
+  // Estado integrado de Mercado Pago Point Smart 2 + Ticket Unificado
+  const [pointStatus, setPointStatus] = useState<
+    "checking" | "online" | "offline"
+  >("checking");
+  const [usePointTerminal, setUsePointTerminal] = useState(true);
+  const [isPointHealthOpen, setIsPointHealthOpen] = useState(false);
+  const [pendingPointOrder, setPendingPointOrder] =
+    useState<PosOrderWithDetails | null>(null);
+  const [waitingPointState, setWaitingPointState] = useState<{
+    order: PosOrderWithDetails;
+    intentId: string | null;
+    amountToCharge: number;
+  } | null>(null);
+  const [ticketOrder, setTicketOrder] = useState<PosOrderWithDetails | null>(
+    null
+  );
+
+  // Verificación silenciosa de Point Smart 2 al entrar al POS
+  useEffect(() => {
+    let active = true;
+    const checkPoint = async () => {
+      try {
+        const res = await fetch("/api/pos/point/health", { cache: "no-store" });
+        if (!active) return;
+        if (!res.ok) {
+          setPointStatus("offline");
+          return;
+        }
+        const data = (await res.json()) as { ok?: boolean };
+        setPointStatus(data.ok ? "online" : "offline");
+      } catch {
+        if (active) setPointStatus("offline");
+      }
+    };
+    checkPoint();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const currentShift = useMemo(
     () => shifts.find((shift) => shift.status === "abierto") ?? null,
@@ -658,6 +705,62 @@ export function PosTerminal({
     setIsCheckoutOpen(true);
   };
 
+  const handlePointOrderPaid = async (paidOrder: PosOrderWithDetails) => {
+    try {
+      const dueDateObj = new Date();
+      dueDateObj.setDate(dueDateObj.getDate() + layawayDaysLimit);
+      const dueDateIso = dueDateObj.toISOString().split("T")[0] ?? null;
+
+      // Sincronizar con pos_sales (turno de caja, historial y finanzas) SIN descontar stock dos veces
+      await fetch(`/api/pos/orders/${paidOrder.id}/sync-pos-sale`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          branch_id: activeBranch?.id ?? null,
+          shift_id: currentShift.id,
+          staff_id: activeStaff?.id ?? null,
+          staff_name: activeStaffName,
+          sale_type: saleType,
+          amount_paid: effectiveAmountToPay,
+          layaway_percent: saleType === "apartado" ? defaultLayawayPercent : null,
+          due_date: saleType === "apartado" ? dueDateIso : null,
+          notes,
+        }),
+      });
+
+      const supabase = createSupabaseBrowserClient();
+      const posRepo = new PosRepository(supabase);
+      const refreshedSales = await posRepo.findPosSalesWithDetails();
+      setSales(refreshedSales);
+    } catch {
+      // Si falla el refresh visual, la venta ya quedó cobrada en Point y stock descontado
+    }
+
+    setProducts((prev) =>
+      prev.map((p) => {
+        const sold = paidOrder.items.find((i) => i.product_id === p.id);
+        return sold
+          ? { ...p, stock: Math.max(0, p.stock - sold.quantity) }
+          : p;
+      })
+    );
+
+    setCart([]);
+    setCustomerName("");
+    setCustomerPhone("");
+    setNotes("");
+    setSaleType("contado");
+    setPendingPointOrder(null);
+    setWaitingPointState(null);
+    setIsCheckoutOpen(false);
+    setTicketOrder(paidOrder);
+    setFeedback({
+      type: "success",
+      text: `¡Pago aprobado en Point Smart 2! Ticket ${paidOrder.folio} generado.`,
+    });
+    router.refresh();
+  };
+
   const handleCompleteSale = async () => {
     setFeedback(null);
     if (cart.length === 0) return;
@@ -678,6 +781,100 @@ export function PosTerminal({
         });
         return;
       }
+    }
+
+    // Flujo integrado con Mercado Pago Point Smart 2 cuando el método es Tarjeta
+    if (paymentMethod === "tarjeta" && usePointTerminal) {
+      setIsSubmitting(true);
+      try {
+        let orderToCharge = pendingPointOrder;
+
+        if (
+          !orderToCharge ||
+          (orderToCharge.status !== "pending_payment" &&
+            orderToCharge.status !== "partially_paid")
+        ) {
+          const createRes = await fetch("/api/pos/orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              branch_id: activeBranch?.id ?? null,
+              shift_id: currentShift.id,
+              staff_id: activeStaff?.id ?? null,
+              staff_name: activeStaffName,
+              customer_name: customerName.trim() || "Público General",
+              customer_phone: customerPhone.trim(),
+              payment_mode: "point_api",
+              global_discount: 0,
+              notes,
+              items: cart.map((item) => ({
+                product_id: item.product.id,
+                quantity: item.quantity,
+                size: item.product.size ?? null,
+                color: item.product.color ?? null,
+              })),
+            }),
+          });
+
+          const createData = await createRes.json();
+          if (!createRes.ok || !createData.order) {
+            throw new Error(
+              createData.error || "No se pudo preparar la orden para Point."
+            );
+          }
+          orderToCharge = createData.order as PosOrderWithDetails;
+          setPendingPointOrder(orderToCharge);
+        }
+
+        const chargeRes = await fetch(
+          `/api/pos/orders/${orderToCharge.id}/point-charge`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              amount: effectiveAmountToPay,
+              print_on_terminal: false,
+            }),
+          }
+        );
+
+        const chargeData = await chargeRes.json();
+        if (!chargeRes.ok) {
+          // Abrir modal con las 3 opciones de respaldo de caja disponibles
+          setWaitingPointState({
+            order: orderToCharge,
+            intentId: null,
+            amountToCharge: effectiveAmountToPay,
+          });
+          setFeedback({
+            type: "error",
+            text:
+              chargeData.error ||
+              "No se pudo conectar con Point Smart 2. Puedes reintentar o usar contingencia manual.",
+          });
+          return;
+        }
+
+        setWaitingPointState({
+          order: chargeData.order,
+          intentId:
+            chargeData.intent?.intentId ??
+            chargeData.payment?.external_intent_id ??
+            null,
+          amountToCharge: effectiveAmountToPay,
+        });
+      } catch (error) {
+        setFeedback({
+          type: "error",
+          text:
+            error instanceof Error
+              ? error.message
+              : "No se pudo enviar el cobro a Point Smart 2.",
+        });
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
     }
 
     setIsSubmitting(true);
@@ -708,6 +905,91 @@ export function PosTerminal({
         notes,
       });
 
+      // Construir ticket unificado para efectivo / transferencia / tarjeta manual
+      const mappedMethod =
+        paymentMethod === "efectivo"
+          ? "cash"
+          : paymentMethod === "transferencia"
+            ? "transfer"
+            : "manual_terminal";
+
+      const unifiedTicket: PosOrderWithDetails = {
+        id: created.id,
+        folio: created.folio,
+        branch_id: created.branch_id,
+        shift_id: created.shift_id,
+        staff_id: created.staff_id,
+        staff_name: created.staff_name,
+        customer_name: created.customer_name,
+        customer_phone: created.customer_phone,
+        status: "paid",
+        payment_mode: mappedMethod,
+        subtotal: Number(created.subtotal),
+        discount_total: 0,
+        total_amount: Number(created.total_amount),
+        amount_paid: Number(created.amount_paid),
+        change_given: paymentMethod === "efectivo" ? cashChange : 0,
+        stock_deducted: true,
+        stock_deducted_at: created.created_at,
+        active_point_intent_id: null,
+        active_point_device_id: null,
+        exchange_policy:
+          "Cambios físicos dentro de 15 días con ticket y prenda sin uso ni alteraciones. No hay devoluciones en efectivo.",
+        notes: created.notes,
+        paid_at: created.created_at,
+        created_at: created.created_at,
+        updated_at: created.updated_at,
+        items: cart.map((item, idx) => ({
+          id: `${created.id}-${idx}`,
+          order_id: created.id,
+          product_id: item.product.id,
+          product_sku: item.product.sku,
+          product_name: item.product.name,
+          product_size: item.product.size ?? null,
+          product_color: item.product.color ?? null,
+          quantity: item.quantity,
+          unit_price: Number(item.product.sale_price),
+          unit_cost: Number(item.product.cost_price),
+          discount_amount: 0,
+          line_subtotal: Number(item.product.sale_price) * item.quantity,
+          line_total: Number(item.product.sale_price) * item.quantity,
+          created_at: created.created_at,
+        })),
+        payments: [
+          {
+            id: `${created.id}-pay-1`,
+            order_id: created.id,
+            method: mappedMethod,
+            channel:
+              mappedMethod === "manual_terminal"
+                ? "manual_contingency"
+                : "pos_app",
+            status: "approved",
+            amount: Number(created.amount_paid),
+            cash_received:
+              paymentMethod === "efectivo"
+                ? Number(cashReceived) || effectiveAmountToPay
+                : null,
+            change_given: paymentMethod === "efectivo" ? cashChange : 0,
+            idempotency_key: null,
+            point_device_id: null,
+            external_intent_id: null,
+            external_payment_id: null,
+            external_reference: null,
+            authorization_code: null,
+            card_last4: null,
+            transfer_reference: null,
+            provider_mode: "MANUAL",
+            failure_reason: null,
+            raw_provider_payload: {},
+            confirmed_at: created.created_at,
+            cancelled_at: null,
+            created_at: created.created_at,
+            updated_at: created.created_at,
+          },
+        ],
+      };
+
       setProducts((prev) =>
         prev.map((p) => {
           const sold = cart.find((c) => c.product.id === p.id);
@@ -726,6 +1008,7 @@ export function PosTerminal({
       setNotes("");
       setSaleType("contado");
       setIsCheckoutOpen(false);
+      setTicketOrder(unifiedTicket);
       setFeedback({
         type: "success",
         text: `¡Listo! Venta ${created.folio} registrada (${created.status}).`,
@@ -1037,6 +1320,57 @@ export function PosTerminal({
             </div>
           </div>
 
+          {paymentMethod === "tarjeta" && (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    pointStatus === "online"
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-amber-100 text-amber-700"
+                  }`}
+                >
+                  <Smartphone className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-xs font-extrabold text-[#18181B]">
+                    Terminal Point Smart 2{" "}
+                    <span
+                      className={`ml-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        pointStatus === "online"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : pointStatus === "checking"
+                            ? "bg-zinc-200 text-zinc-600"
+                            : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {pointStatus === "online"
+                        ? "Lista"
+                        : pointStatus === "checking"
+                          ? "Verificando..."
+                          : "Revisar"}
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-[#52525B]">
+                    {usePointTerminal
+                      ? "Se enviará el cobro directo a tu terminal Point Smart 2."
+                      : "Registro manual sin enviar señal a la terminal."}
+                  </p>
+                </div>
+              </div>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 self-start rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-bold text-[#18181B] sm:self-center">
+                <input
+                  type="checkbox"
+                  checked={usePointTerminal}
+                  onChange={(e) => setUsePointTerminal(e.target.checked)}
+                  className="h-4 w-4 accent-[#E11D62]"
+                />
+                <span>Cobrar en Point</span>
+              </label>
+            </div>
+          )}
+
           {paymentMethod === "efectivo" && (
             <div className="grid grid-cols-1 gap-3 rounded-xl bg-[#F8F9FA] p-4 sm:grid-cols-2">
               <div>
@@ -1090,11 +1424,40 @@ export function PosTerminal({
                 isLoading={isSubmitting}
                 onClick={handleCompleteSale}
               >
-                Confirmar {saleType === "apartado" ? "Apartado" : "Venta"}
+                {paymentMethod === "tarjeta" && usePointTerminal
+                  ? "Enviar a Point Smart 2"
+                  : `Confirmar ${saleType === "apartado" ? "Apartado" : "Venta"}`}
               </Button>
             </div>
           </div>
         </div>
+
+        {waitingPointState && (
+          <PointWaitingModal
+            order={waitingPointState.order}
+            intentId={waitingPointState.intentId}
+            amountToCharge={waitingPointState.amountToCharge}
+            providerMode={paymentRuntimeMode}
+            staffName={activeStaffName}
+            onOrderPaid={handlePointOrderPaid}
+            onOrderUpdated={(updated) => {
+              setPendingPointOrder(updated);
+              setWaitingPointState((prev) =>
+                prev ? { ...prev, order: updated } : null
+              );
+            }}
+            onCancelledReturnToEdit={(updated, warning) => {
+              setPendingPointOrder(updated);
+              setWaitingPointState(null);
+              setFeedback({
+                type: warning ? "error" : "success",
+                text:
+                  warning ||
+                  "Cobro cancelado en Point Smart 2. Puedes elegir otro método sin perder el carrito.",
+              });
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -1204,6 +1567,36 @@ export function PosTerminal({
                 <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
                 <span>Caja abierta</span>
               </span>
+              <button
+                type="button"
+                onClick={() => setIsPointHealthOpen(true)}
+                title="Ver estado de terminal Mercado Pago Point Smart 2"
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold ring-1 transition-all active:scale-95 ${
+                  pointStatus === "online"
+                    ? "bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100"
+                    : pointStatus === "checking"
+                      ? "bg-zinc-100 text-zinc-600 ring-zinc-200"
+                      : "bg-amber-50 text-amber-800 ring-amber-200 hover:bg-amber-100"
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    pointStatus === "online"
+                      ? "bg-emerald-500"
+                      : pointStatus === "checking"
+                        ? "animate-pulse bg-zinc-400"
+                        : "bg-amber-500"
+                  }`}
+                />
+                <Smartphone className="h-3 w-3" />
+                <span>
+                  {pointStatus === "online"
+                    ? "Point Smart 2: Lista"
+                    : pointStatus === "checking"
+                      ? "Point..."
+                      : "Point: Revisar"}
+                </span>
+              </button>
               <span className="truncate text-xs font-semibold text-[#52525B]">
                 {currentShift.staff_name}
               </span>
@@ -1904,6 +2297,17 @@ export function PosTerminal({
             )}
           </section>
         </div>
+      )}
+
+      {isPointHealthOpen && (
+        <PointHealthModal onClose={() => setIsPointHealthOpen(false)} />
+      )}
+
+      {ticketOrder && (
+        <PosTicketModal
+          order={ticketOrder}
+          onClose={() => setTicketOrder(null)}
+        />
       )}
     </div>
   );

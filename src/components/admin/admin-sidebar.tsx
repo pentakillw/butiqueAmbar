@@ -51,13 +51,6 @@ const NAV_SECTIONS: readonly NavSection[] = [
         icon: Store,
       },
       {
-        href: "/admin/pos/checkout",
-        label: "Checkout Point Smart 2",
-        shortLabel: "Point",
-        description: "Multipago, Point Smart 2, tickets 58/80mm y corte",
-        icon: ReceiptText,
-      },
-      {
         href: "/admin/pedidos",
         label: "Pedidos Web",
         shortLabel: "Pedidos",
