@@ -29,6 +29,7 @@ export interface LiveShiftTotals {
   readonly transferSales: number;
   readonly cardSales: number;
   readonly cashExpenses: number;
+  readonly operatingExpenses: number;
   readonly expectedCash: number;
   readonly salesCount: number;
   readonly totalSalesRevenue: number;
@@ -100,9 +101,13 @@ export function PosCashCloseModal({
       computeProfitSplit({
         revenue: totals.totalSalesRevenue,
         costToReinvest: totals.totalCostToReinvest,
-        expenses: totals.cashExpenses,
+        expenses: totals.operatingExpenses,
       }),
-    [totals.totalSalesRevenue, totals.totalCostToReinvest, totals.cashExpenses]
+    [
+      totals.totalSalesRevenue,
+      totals.totalCostToReinvest,
+      totals.operatingExpenses,
+    ]
   );
 
   const handleConfirmClose = () => {
@@ -193,8 +198,10 @@ export function PosCashCloseModal({
       `Ventas transferencia: ${financialCalculatorService.formatMXN(Number(closedReceipt.total_transfer_sales))}`,
       `-------------------------`,
       `REPARTO DE GANANCIAS (÷ 3)`,
-      `Inversión a reponer (Costo): ${financialCalculatorService.formatMXN(shiftProfitSplit.costToReinvest)}`,
-      `Ganancia neta a repartir: ${financialCalculatorService.formatMXN(shiftProfitSplit.netProfit)}`,
+      `Total cobrado en turno: ${financialCalculatorService.formatMXN(shiftProfitSplit.revenue)}`,
+      `- Inversión a reponer (Costo): ${financialCalculatorService.formatMXN(shiftProfitSplit.costToReinvest)}`,
+      `- Gastos operativos: ${financialCalculatorService.formatMXN(shiftProfitSplit.expenses)}`,
+      `= Ganancia neta a repartir: ${financialCalculatorService.formatMXN(shiftProfitSplit.netProfit)}`,
       `• Socia 1 (1/3): ${financialCalculatorService.formatMXN(shiftProfitSplit.sharePartner1)}`,
       `• Socia 2 (1/3): ${financialCalculatorService.formatMXN(shiftProfitSplit.sharePartner2)}`,
       `• Fondo Empresa (1/3): ${financialCalculatorService.formatMXN(shiftProfitSplit.shareCompanyFund)}`,

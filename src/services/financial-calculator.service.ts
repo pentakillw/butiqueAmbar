@@ -130,8 +130,8 @@ export class FinancialCalculatorService {
       const breakdown = this.calculateProductBreakdown({
         costPrice: Number(product.cost_price),
         salePrice: Number(product.sale_price),
-        commissionType: product.commission_type,
-        commissionValue: Number(product.commission_value),
+        commissionType: "percentage",
+        commissionValue: 0,
       });
 
       totalUnitsInStock += product.stock;

@@ -145,10 +145,10 @@ export class FinanceStatementService {
         : 0;
 
     const roundedExpenses = this.calculator.roundCurrency(operatingExpenses);
-    const roundedCommissions =
-      this.calculator.roundCurrency(commissionsExpense);
+    // Comisiones desactivadas del modelo de negocio (reparto en 3 partes sobre utilidad neta)
+    const roundedCommissions = 0;
     const netIncome = this.calculator.roundCurrency(
-      grossProfit - roundedExpenses - roundedCommissions
+      grossProfit - roundedExpenses
     );
     const netMarginPercent =
       totalRevenue > 0
@@ -221,19 +221,8 @@ export class FinanceStatementService {
         accountsReceivableLayaways
     );
 
-    // Pasivos: comisiones acumuladas por liquidar de pedidos/ventas activas
-    const webCommissions = orders
-      .filter((o) => o.status === "Confirmado" || o.status === "Entregado")
-      .reduce((acc, o) => acc + Number(o.total_commission), 0);
-
-    const posCommissions = posSales
-      .filter((s) => s.status !== "Cancelada")
-      .reduce((acc, s) => acc + Number(s.total_commission), 0);
-
-    const pendingCommissionsLiability = this.calculator.roundCurrency(
-      webCommissions + posCommissions
-    );
-
+    // Pasivos (comisiones desactivadas del modelo de negocio)
+    const pendingCommissionsLiability = 0;
     const totalLiabilities = pendingCommissionsLiability;
     const ownerEquity = this.calculator.roundCurrency(
       totalAssets - totalLiabilities

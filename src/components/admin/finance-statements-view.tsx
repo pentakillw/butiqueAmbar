@@ -9,6 +9,10 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { FinanceTooltip } from "@/components/admin/finance-tooltip";
+import {
+  computeProfitSplit,
+  ProfitSplitCard,
+} from "@/components/admin/profit-split-card";
 import { Badge } from "@/components/ui/badge";
 import type { Order } from "@/domain/types/order.types";
 import type {
@@ -70,6 +74,16 @@ export function FinanceStatementsView({
         cashMovements,
       }),
     [products, orders, posSales, cashMovements]
+  );
+
+  const periodProfitSplit = useMemo(
+    () =>
+      computeProfitSplit({
+        revenue: incomeStatement.totalRevenue,
+        costToReinvest: incomeStatement.costOfGoodsSold,
+        expenses: incomeStatement.operatingExpenses,
+      }),
+    [incomeStatement]
   );
 
   const fmt = (value: number) => financialCalculatorService.formatMXN(value);
@@ -289,26 +303,14 @@ export function FinanceStatementsView({
                   ))}
               </div>
             </div>
-
-            {/* 5. Comisiones */}
-            <div className="flex items-center justify-between gap-3 py-4 last:pb-0">
-              <div className="flex items-center gap-2">
-                <ArrowDownRight className="h-4 w-4 text-red-500" />
-                <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-semibold text-[#18181B]">
-                    (-) Comisiones de Vendedoras
-                  </span>
-                  <FinanceTooltip
-                    title="Comisiones"
-                    explanation="Es el porcentaje o monto fijo por prenda que corresponde pagar a tus vendedoras o colaboradoras por las ventas de este periodo."
-                  />
-                </div>
-              </div>
-              <span className="text-sm font-bold text-red-600">
-                -{fmt(incomeStatement.commissionsExpense)}
-              </span>
-            </div>
           </div>
+
+          {/* Reparto de ganancias del periodo en 3 partes + Inversión a reponer */}
+          <ProfitSplitCard
+            title="Reparto de ganancias del periodo (÷ 3)"
+            subtitle="Misma ecuación exacta que Ventas y Corte de Caja: Cobrado - Inversión - Gastos = Ganancia."
+            summary={periodProfitSplit}
+          />
         </div>
       )}
 

@@ -288,6 +288,7 @@ export function PosTerminal({
         transferSales: 0,
         cardSales: 0,
         cashExpenses: 0,
+        operatingExpenses: 0,
         expectedCash: 0,
         salesCount: 0,
         totalSalesRevenue: 0,
@@ -366,6 +367,16 @@ export function PosTerminal({
       )
       .reduce((acc, m) => acc + Number(m.amount), 0);
 
+    // Gastos operativos del turno (todos los métodos de pago, excluyendo retiros de efectivo)
+    const operatingExpenses = movements
+      .filter(
+        (m) =>
+          m.shift_id === currentShift.id &&
+          m.movement_type === "salida" &&
+          m.category !== "retiro_efectivo"
+      )
+      .reduce((acc, m) => acc + Number(m.amount), 0);
+
     const expectedCash = financialCalculatorService.roundCurrency(
       Number(currentShift.opening_cash) + cashSales - cashExpenses
     );
@@ -378,6 +389,8 @@ export function PosTerminal({
       transferSales: financialCalculatorService.roundCurrency(transferSales),
       cardSales: financialCalculatorService.roundCurrency(cardSales),
       cashExpenses: financialCalculatorService.roundCurrency(cashExpenses),
+      operatingExpenses:
+        financialCalculatorService.roundCurrency(operatingExpenses),
       expectedCash,
       salesCount,
       totalSalesRevenue,
@@ -392,7 +405,7 @@ export function PosTerminal({
       computeProfitSplit({
         revenue: liveShiftTotals.totalSalesRevenue,
         costToReinvest: liveShiftTotals.totalCostToReinvest,
-        expenses: liveShiftTotals.cashExpenses,
+        expenses: liveShiftTotals.operatingExpenses,
       }),
     [liveShiftTotals]
   );
@@ -443,8 +456,14 @@ export function PosTerminal({
       }
     }
 
+    // Gastos operativos de hoy (todos los métodos de pago, excluyendo retiros de efectivo)
     const todayExpenses = movements
-      .filter((m) => m.movement_type === "salida" && isToday(m.created_at))
+      .filter(
+        (m) =>
+          m.movement_type === "salida" &&
+          m.category !== "retiro_efectivo" &&
+          isToday(m.created_at)
+      )
       .reduce((acc, m) => acc + Number(m.amount), 0);
 
     return {

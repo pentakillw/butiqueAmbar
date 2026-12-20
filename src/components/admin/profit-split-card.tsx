@@ -1,6 +1,6 @@
 "use client";
 
-import { PiggyBank, RefreshCcw, Users } from "lucide-react";
+import { PiggyBank, Receipt, RefreshCcw, Users } from "lucide-react";
 import { financialCalculatorService } from "@/services/financial-calculator.service";
 
 export interface ProfitSplitSummary {
@@ -14,6 +14,13 @@ export interface ProfitSplitSummary {
   readonly totalToReinvest: number;
 }
 
+/**
+ * Ecuación contable exacta (cuadra siempre al centavo):
+ *   Ganancia Neta = Cobrado - Inversión (Costo) - Gastos Operativos
+ *   Si Ganancia Neta > 0:
+ *     Socia 1 + Socia 2 + Fondo Empresa = Ganancia Neta
+ *     Inversión + Gastos + Socia 1 + Socia 2 + Fondo Empresa = Cobrado
+ */
 export function computeProfitSplit(params: {
   readonly revenue: number;
   readonly costToReinvest: number;
@@ -24,10 +31,9 @@ export function computeProfitSplit(params: {
   const costToReinvest = round2(Math.max(0, params.costToReinvest));
   const expenses = round2(Math.max(0, params.expenses ?? 0));
 
-  const rawNet = round2(revenue - costToReinvest - expenses);
-  const netProfit = rawNet;
+  const netProfit = round2(revenue - costToReinvest - expenses);
 
-  if (rawNet <= 0) {
+  if (netProfit <= 0) {
     return {
       revenue,
       costToReinvest,
@@ -40,11 +46,15 @@ export function computeProfitSplit(params: {
     };
   }
 
-  const oneThird = round2(rawNet / 3);
-  const sharePartner1 = oneThird;
-  const sharePartner2 = oneThird;
-  // Ajuste exacto al centavo en el Fondo Empresa para que la suma de las 3 partes sea 100% exacta
-  const shareCompanyFund = round2(rawNet - sharePartner1 - sharePartner2);
+  // División exacta en centavos (sin errores de punto flotante)
+  const totalCents = Math.round(netProfit * 100);
+  const baseShareCents = Math.floor(totalCents / 3);
+  const remainderCents = totalCents - baseShareCents * 3;
+
+  const sharePartner1 = baseShareCents / 100;
+  const sharePartner2 = baseShareCents / 100;
+  // Si sobran 1 o 2 centavos, se quedan en el Fondo Empresa para que la suma sea 100% exacta
+  const shareCompanyFund = (baseShareCents + remainderCents) / 100;
   const totalToReinvest = round2(costToReinvest + shareCompanyFund);
 
   return {
@@ -77,11 +87,15 @@ export function ProfitSplitCard({
   const base = summary.revenue > 0 ? summary.revenue : 1;
   const costPct =
     summary.revenue > 0
-      ? Math.min(100, Math.round((summary.costToReinvest / base) * 100))
+      ? Math.round((summary.costToReinvest / base) * 1000) / 10
+      : 0;
+  const expensesPct =
+    summary.revenue > 0
+      ? Math.round((summary.expenses / base) * 1000) / 10
       : 0;
   const profitPct =
-    summary.revenue > 0 && summary.netProfit > 0
-      ? Math.min(100, Math.round((summary.netProfit / base) * 100))
+    summary.revenue > 0
+      ? Math.round((summary.netProfit / base) * 1000) / 10
       : 0;
 
   return (
@@ -105,39 +119,57 @@ export function ProfitSplitCard({
         </span>
       </div>
 
-      {/* Recuperación de inversión vs Ganancia libre */}
-      <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+      {/* Ecuación completa visible: Inversión + Gastos + Ganancia = Cobrado */}
+      <div className="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div className="rounded-xl bg-[#27272A] p-3 text-white">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-300">
-            <RefreshCcw className="h-3.5 w-3.5 text-zinc-300" />
-            <span>Inversión a reponer</span>
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-zinc-300">
+            <span className="inline-flex items-center gap-1.5">
+              <RefreshCcw className="h-3.5 w-3.5" />
+              <span>Inversión (Costo)</span>
+            </span>
+            <span className="tabular-nums text-zinc-400">{costPct}%</span>
           </div>
           <p className="tabular-nums mt-1 text-lg font-extrabold">
             {fmt(summary.costToReinvest)}
           </p>
-          <p className="text-[11px] text-zinc-400">
-            {costPct}% · Para resurtir mercancía
+          <p className="text-[11px] text-zinc-400">Se aparta para resurtir</p>
+        </div>
+
+        <div className="rounded-xl border border-red-200 bg-red-50/80 p-3 text-red-900">
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-red-700">
+            <span className="inline-flex items-center gap-1.5">
+              <Receipt className="h-3.5 w-3.5" />
+              <span>Gastos</span>
+            </span>
+            <span className="tabular-nums text-red-600">{expensesPct}%</span>
+          </div>
+          <p className="tabular-nums mt-1 text-lg font-extrabold text-red-700">
+            {fmt(summary.expenses)}
+          </p>
+          <p className="text-[11px] text-red-700/80">
+            Servicios, insumos y pagos
           </p>
         </div>
 
         <div
-          className={`rounded-xl p-3 ${
-            summary.netProfit >= 0
-              ? "bg-emerald-600 text-white"
-              : "bg-red-600 text-white"
+          className={`rounded-xl p-3 text-white ${
+            summary.netProfit >= 0 ? "bg-emerald-600" : "bg-red-600"
           }`}
         >
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/90">
-            <PiggyBank className="h-3.5 w-3.5" />
-            <span>Ganancia a repartir (÷ 3)</span>
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-white/90">
+            <span className="inline-flex items-center gap-1.5">
+              <PiggyBank className="h-3.5 w-3.5" />
+              <span>Ganancia (÷ 3)</span>
+            </span>
+            <span className="tabular-nums text-white/85">{profitPct}%</span>
           </div>
           <p className="tabular-nums mt-1 text-lg font-extrabold">
             {fmt(summary.netProfit)}
           </p>
           <p className="text-[11px] text-white/85">
-            {summary.expenses > 0
-              ? `Ya descontando ${fmt(summary.expenses)} de gastos`
-              : `${profitPct}% utilidad neta`}
+            {summary.netProfit >= 0
+              ? "Utilidad neta a repartir"
+              : "Gastos y costo superan cobro"}
           </p>
         </div>
       </div>
@@ -172,15 +204,22 @@ export function ProfitSplitCard({
         </div>
       </div>
 
-      {/* Total que se queda en la boutique para crecer */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-zinc-100 px-3.5 py-2 text-xs text-[#52525B]">
-        <span>
-          Total para guardar en boutique{" "}
-          <strong className="text-[#18181B]">(Inversión + Fondo)</strong>:
-        </span>
-        <strong className="tabular-nums text-sm font-extrabold text-[#18181B]">
-          {fmt(summary.totalToReinvest)}
-        </strong>
+      {/* Comprobación exacta de cuadre + Total a guardar en boutique */}
+      <div className="mt-3 space-y-1.5 rounded-xl bg-zinc-100 px-3.5 py-2.5 text-xs text-[#52525B]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Guardar en boutique{" "}
+            <strong className="text-[#18181B]">(Inversión + Fondo)</strong>:
+          </span>
+          <strong className="tabular-nums text-sm font-extrabold text-[#18181B]">
+            {fmt(summary.totalToReinvest)}
+          </strong>
+        </div>
+        <p className="tabular-nums text-[11px] text-[#71717A]">
+          Comprobación: {fmt(summary.costToReinvest)} (Inversión) +{" "}
+          {fmt(summary.expenses)} (Gastos) + {fmt(summary.netProfit)}{" "}
+          (Ganancia) = <strong>{fmt(summary.revenue)}</strong>
+        </p>
       </div>
 
       {unlinkedQuickItemsCount > 0 && (
@@ -189,7 +228,7 @@ export function ProfitSplitCard({
           {unlinkedQuickItemsCount === 1
             ? "cobro rápido sin artículo asociado"
             : "cobros rápidos sin artículo asociado"}
-          ; su inversión se ajustará al asociarlos.
+          ; su inversión se actualizará al asociarlos.
         </p>
       )}
     </section>
