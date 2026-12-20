@@ -5,12 +5,14 @@ import {
   ArrowDownCircle,
   ArrowLeft,
   Ban,
+  Calculator,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
   CreditCard,
   History,
+  Link2,
   Lock,
   Minus,
   Plus,
@@ -19,6 +21,7 @@ import {
   ShoppingBag,
   Smartphone,
   Store,
+  Tag,
   Trash2,
   Unlock,
   Wallet,
@@ -34,6 +37,7 @@ import {
   type LiveShiftTotals,
 } from "@/components/admin/pos-cash-close-modal";
 import { PosExpenseModal } from "@/components/admin/pos-expense-modal";
+import { PosLinkItemView } from "@/components/admin/pos-link-item-view";
 import { useStaffSession } from "@/components/admin/staff-session-context";
 import {
   ViewModeToggle,
@@ -46,10 +50,15 @@ import {
   PRODUCT_CATEGORIES,
 } from "@/domain/constants/store.constants";
 import type { PaymentMethod } from "@/domain/types/order.types";
-import type { PosOrderWithDetails } from "@/domain/types/pos-checkout.types";
+import {
+  QUICK_SALE_SKU,
+  type PosOrderWithDetails,
+} from "@/domain/types/pos-checkout.types";
 import type {
   CashMovement,
   CashShift,
+  PosSale,
+  PosSaleItem,
   PosSaleType,
   PosSaleWithDetails,
 } from "@/domain/types/pos.types";
@@ -67,9 +76,29 @@ interface PosTerminalProps {
   readonly paymentRuntimeMode?: "MOCK" | "SANDBOX" | "PRODUCTION";
 }
 
-interface PosCartItem {
-  readonly product: Product;
-  readonly quantity: number;
+type PosCartItem =
+  | {
+      readonly key: string;
+      readonly kind: "catalog";
+      readonly product: Product;
+      readonly quantity: number;
+    }
+  | {
+      readonly key: string;
+      readonly kind: "custom";
+      readonly name: string;
+      readonly unitPrice: number;
+      readonly quantity: number;
+    };
+
+function getCartItemUnitPrice(item: PosCartItem): number {
+  return item.kind === "catalog"
+    ? Number(item.product.sale_price)
+    : item.unitPrice;
+}
+
+function getCartItemName(item: PosCartItem): string {
+  return item.kind === "catalog" ? item.product.name : item.name;
 }
 
 type PosTab = "vender" | "apartados" | "historial" | "caja";
@@ -113,6 +142,21 @@ export function PosTerminal({
   const [category, setCategory] = useState<ProductCategory | "todas">("todas");
   const [cart, setCart] = useState<PosCartItem[]>([]);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+
+  // Cobro rápido (monto libre sin catálogo) y asociación posterior
+  const [isQuickChargeOpen, setIsQuickChargeOpen] = useState(
+    initialProducts.filter((p) => p.is_active).length === 0
+  );
+  const [quickAmount, setQuickAmount] = useState("");
+  const [quickDescription, setQuickDescription] = useState("");
+  const [quickQty, setQuickQty] = useState(1);
+  const [historyFilter, setHistoryFilter] = useState<"all" | "pending_link">(
+    "all"
+  );
+  const [linkingTarget, setLinkingTarget] = useState<{
+    readonly sale: PosSaleWithDetails;
+    readonly item: PosSaleItem;
+  } | null>(null);
 
   // Checkout
   const [saleType, setSaleType] = useState<PosSaleType>("contado");
@@ -279,11 +323,39 @@ export function PosTerminal({
     [sales]
   );
 
+  const pendingLinkSales = useMemo(
+    () =>
+      sales.filter(
+        (sale) =>
+          sale.status !== "Cancelada" &&
+          sale.pos_sale_items.some((item) => item.product_id === null)
+      ),
+    [sales]
+  );
+
+  const pendingUnlinkedItemsCount = useMemo(
+    () =>
+      pendingLinkSales.reduce(
+        (acc, sale) =>
+          acc +
+          sale.pos_sale_items.filter((item) => item.product_id === null).length,
+        0
+      ),
+    [pendingLinkSales]
+  );
+
+  const visibleHistorySales = useMemo(
+    () => (historyFilter === "pending_link" ? pendingLinkSales : sales),
+    [historyFilter, pendingLinkSales, sales]
+  );
+
   const cartTotal = useMemo(
     () =>
-      cart.reduce(
-        (acc, item) => acc + Number(item.product.sale_price) * item.quantity,
-        0
+      financialCalculatorService.roundCurrency(
+        cart.reduce(
+          (acc, item) => acc + getCartItemUnitPrice(item) * item.quantity,
+          0
+        )
       ),
     [cart]
   );
@@ -370,7 +442,8 @@ export function PosTerminal({
     isExpenseModalOpen ||
     isCloseShiftModalOpen ||
     isCheckoutOpen ||
-    Boolean(paymentSale);
+    Boolean(paymentSale) ||
+    Boolean(linkingTarget);
 
   useEffect(() => {
     window.dispatchEvent(
@@ -673,28 +746,90 @@ export function PosTerminal({
   // =========================================================================
   const addToCart = (product: Product) => {
     if (product.stock <= 0) return;
+    setPendingPointOrder(null);
     setCart((prev) => {
-      const existing = prev.find((i) => i.product.id === product.id);
-      if (existing) {
+      const existing = prev.find(
+        (i) => i.kind === "catalog" && i.product.id === product.id
+      );
+      if (existing && existing.kind === "catalog") {
         const nextQty = Math.min(existing.quantity + 1, product.stock);
         return prev.map((i) =>
-          i.product.id === product.id ? { ...i, quantity: nextQty } : i
+          i.key === existing.key ? { ...i, quantity: nextQty } : i
         );
       }
-      return [...prev, { product, quantity: 1 }];
+      return [
+        ...prev,
+        {
+          key: `prod-${product.id}`,
+          kind: "catalog",
+          product,
+          quantity: 1,
+        },
+      ];
     });
   };
 
-  const updateCartQty = (productId: string, nextQty: number) => {
+  const handleAddQuickCharge = (openCheckoutImmediately = false) => {
+    const parsedAmount = financialCalculatorService.roundCurrency(
+      Number(quickAmount) || 0
+    );
+    if (parsedAmount <= 0) {
+      setFeedback({
+        type: "error",
+        text: "Ingresa un monto mayor a $0.00 para el cobro rápido.",
+      });
+      return;
+    }
+
+    const safeQty = Math.max(1, Math.floor(Number(quickQty) || 1));
+    const description =
+      quickDescription.trim() || "Venta rápida (sin catálogo)";
+
+    const newItem: PosCartItem = {
+      key: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      kind: "custom",
+      name: description,
+      unitPrice: parsedAmount,
+      quantity: safeQty,
+    };
+
+    const nextCart = [...cart, newItem];
+    setPendingPointOrder(null);
+    setCart(nextCart);
+    setQuickAmount("");
+    setQuickDescription("");
+    setQuickQty(1);
+    setFeedback(null);
+
+    if (openCheckoutImmediately) {
+      const nextTotal = financialCalculatorService.roundCurrency(
+        nextCart.reduce(
+          (acc, item) => acc + getCartItemUnitPrice(item) * item.quantity,
+          0
+        )
+      );
+      const nextMinDeposit = financialCalculatorService.roundCurrency(
+        (nextTotal * defaultLayawayPercent) / 100
+      );
+      setLayawayDeposit(String(nextMinDeposit));
+      setCashReceived("");
+      setIsCheckoutOpen(true);
+    }
+  };
+
+  const updateCartQty = (itemKey: string, nextQty: number) => {
+    setPendingPointOrder(null);
     setCart((prev) => {
       if (nextQty <= 0) {
-        return prev.filter((i) => i.product.id !== productId);
+        return prev.filter((i) => i.key !== itemKey);
       }
-      return prev.map((i) =>
-        i.product.id === productId
-          ? { ...i, quantity: Math.min(nextQty, i.product.stock) }
-          : i
-      );
+      return prev.map((i) => {
+        if (i.key !== itemKey) return i;
+        if (i.kind === "catalog") {
+          return { ...i, quantity: Math.min(nextQty, i.product.stock) };
+        }
+        return { ...i, quantity: Math.max(1, nextQty) };
+      });
     });
   };
 
@@ -807,12 +942,21 @@ export function PosTerminal({
               payment_mode: "point_api",
               global_discount: 0,
               notes,
-              items: cart.map((item) => ({
-                product_id: item.product.id,
-                quantity: item.quantity,
-                size: item.product.size ?? null,
-                color: item.product.color ?? null,
-              })),
+              items: cart.map((item) =>
+                item.kind === "catalog"
+                  ? {
+                      product_id: item.product.id,
+                      quantity: item.quantity,
+                      size: item.product.size ?? null,
+                      color: item.product.color ?? null,
+                    }
+                  : {
+                      product_id: null,
+                      quantity: item.quantity,
+                      custom_name: item.name,
+                      custom_unit_price: item.unitPrice,
+                    }
+              ),
             }),
           });
 
@@ -886,24 +1030,74 @@ export function PosTerminal({
       dueDateObj.setDate(dueDateObj.getDate() + layawayDaysLimit);
       const dueDateIso = dueDateObj.toISOString().split("T")[0] ?? null;
 
-      const created = await posRepo.createPosSale({
-        branchId: activeBranch?.id ?? null,
-        shiftId: currentShift.id,
-        staffId: activeStaff?.id ?? null,
-        staffName: activeStaffName,
-        saleType,
-        customerName: customerName.trim() || "Público General",
-        customerPhone: customerPhone.trim(),
-        paymentMethod,
-        amountPaid: effectiveAmountToPay,
-        layawayPercent: saleType === "apartado" ? defaultLayawayPercent : null,
-        dueDate: saleType === "apartado" ? dueDateIso : null,
-        items: cart.map((item) => ({
-          product_id: item.product.id,
-          quantity: item.quantity,
-        })),
-        notes,
-      });
+      const hasCustomItems = cart.some((item) => item.kind === "custom");
+      let created: PosSale;
+
+      if (!hasCustomItems) {
+        created = await posRepo.createPosSale({
+          branchId: activeBranch?.id ?? null,
+          shiftId: currentShift.id,
+          staffId: activeStaff?.id ?? null,
+          staffName: activeStaffName,
+          saleType,
+          customerName: customerName.trim() || "Público General",
+          customerPhone: customerPhone.trim(),
+          paymentMethod,
+          amountPaid: effectiveAmountToPay,
+          layawayPercent:
+            saleType === "apartado" ? defaultLayawayPercent : null,
+          dueDate: saleType === "apartado" ? dueDateIso : null,
+          items: cart.map((item) => ({
+            product_id: item.kind === "catalog" ? item.product.id : "",
+            quantity: item.quantity,
+          })),
+          notes,
+        });
+      } else {
+        const quickRes = await fetch("/api/pos/quick-sale", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            branch_id: activeBranch?.id ?? null,
+            shift_id: currentShift.id,
+            staff_id: activeStaff?.id ?? null,
+            staff_name: activeStaffName,
+            sale_type: saleType,
+            customer_name: customerName.trim() || "Público General",
+            customer_phone: customerPhone.trim(),
+            payment_method: paymentMethod,
+            amount_paid: effectiveAmountToPay,
+            layaway_percent:
+              saleType === "apartado" ? defaultLayawayPercent : null,
+            due_date: saleType === "apartado" ? dueDateIso : null,
+            items: cart.map((item) =>
+              item.kind === "catalog"
+                ? {
+                    product_id: item.product.id,
+                    quantity: item.quantity,
+                  }
+                : {
+                    product_id: null,
+                    quantity: item.quantity,
+                    custom_name: item.name,
+                    custom_unit_price: item.unitPrice,
+                  }
+            ),
+            notes,
+          }),
+        });
+
+        const quickData = (await quickRes.json()) as {
+          sale?: PosSale;
+          error?: string;
+        };
+        if (!quickRes.ok || !quickData.sale) {
+          throw new Error(
+            quickData.error || "No se pudo registrar la venta rápida."
+          );
+        }
+        created = quickData.sale;
+      }
 
       // Construir ticket unificado para efectivo / transferencia / tarjeta manual
       const mappedMethod =
@@ -939,22 +1133,32 @@ export function PosTerminal({
         paid_at: created.created_at,
         created_at: created.created_at,
         updated_at: created.updated_at,
-        items: cart.map((item, idx) => ({
-          id: `${created.id}-${idx}`,
-          order_id: created.id,
-          product_id: item.product.id,
-          product_sku: item.product.sku,
-          product_name: item.product.name,
-          product_size: item.product.size ?? null,
-          product_color: item.product.color ?? null,
-          quantity: item.quantity,
-          unit_price: Number(item.product.sale_price),
-          unit_cost: Number(item.product.cost_price),
-          discount_amount: 0,
-          line_subtotal: Number(item.product.sale_price) * item.quantity,
-          line_total: Number(item.product.sale_price) * item.quantity,
-          created_at: created.created_at,
-        })),
+        items: cart.map((item, idx) => {
+          const unitPrice = getCartItemUnitPrice(item);
+          const lineTotal = financialCalculatorService.roundCurrency(
+            unitPrice * item.quantity
+          );
+          return {
+            id: `${created.id}-${idx}`,
+            order_id: created.id,
+            product_id: item.kind === "catalog" ? item.product.id : null,
+            product_sku:
+              item.kind === "catalog" ? item.product.sku : QUICK_SALE_SKU,
+            product_name: getCartItemName(item),
+            product_size:
+              item.kind === "catalog" ? (item.product.size ?? null) : null,
+            product_color:
+              item.kind === "catalog" ? (item.product.color ?? null) : null,
+            quantity: item.quantity,
+            unit_price: unitPrice,
+            unit_cost:
+              item.kind === "catalog" ? Number(item.product.cost_price) : 0,
+            discount_amount: 0,
+            line_subtotal: lineTotal,
+            line_total: lineTotal,
+            created_at: created.created_at,
+          };
+        }),
         payments: [
           {
             id: `${created.id}-pay-1`,
@@ -992,9 +1196,11 @@ export function PosTerminal({
 
       setProducts((prev) =>
         prev.map((p) => {
-          const sold = cart.find((c) => c.product.id === p.id);
-          return sold
-            ? { ...p, stock: Math.max(0, p.stock - sold.quantity) }
+          const soldQty = cart
+            .filter((c) => c.kind === "catalog" && c.product.id === p.id)
+            .reduce((acc, c) => acc + c.quantity, 0);
+          return soldQty > 0
+            ? { ...p, stock: Math.max(0, p.stock - soldQty) }
             : p;
         })
       );
@@ -1119,6 +1325,48 @@ export function PosTerminal({
     );
   }
 
+  if (linkingTarget) {
+    return (
+      <PosLinkItemView
+        sale={linkingTarget.sale}
+        item={linkingTarget.item}
+        products={products}
+        staffName={activeStaffName}
+        onClose={() => setLinkingTarget(null)}
+        onLinked={async ({
+          productId,
+          productName,
+          productStockAfter,
+          deductedStock,
+        }) => {
+          if (deductedStock) {
+            setProducts((prev) =>
+              prev.map((p) =>
+                p.id === productId ? { ...p, stock: productStockAfter } : p
+              )
+            );
+          }
+
+          const supabase = createSupabaseBrowserClient();
+          const posRepo = new PosRepository(supabase);
+          const refreshedSales = await posRepo.findPosSalesWithDetails();
+          setSales(refreshedSales);
+
+          setLinkingTarget(null);
+          setFeedback({
+            type: "success",
+            text: `¡Listo! Venta ${linkingTarget.sale.folio} asociada a "${productName}"${
+              deductedStock
+                ? ` (stock actualizado a ${productStockAfter} uds).`
+                : " (sin modificar stock)."
+            }`,
+          });
+          router.refresh();
+        }}
+      />
+    );
+  }
+
   if (isCheckoutOpen) {
     return (
       <div className="mx-auto max-w-2xl space-y-5">
@@ -1153,16 +1401,21 @@ export function PosTerminal({
             <ul className="space-y-2">
               {cart.map((item) => (
                 <li
-                  key={item.product.id}
+                  key={item.key}
                   className="flex items-center justify-between gap-2 rounded-xl bg-[#F8F9FA] px-3 py-2.5 text-xs"
                 >
                   <div className="min-w-0 pr-2">
-                    <p className="truncate font-bold text-[#18181B]">
-                      {item.product.name}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate font-bold text-[#18181B]">
+                        {getCartItemName(item)}
+                      </p>
+                      {item.kind === "custom" && (
+                        <Badge variant="warning">Sin artículo</Badge>
+                      )}
+                    </div>
                     <p className="tabular-nums text-[#52525B]">
                       {financialCalculatorService.formatMXN(
-                        Number(item.product.sale_price)
+                        getCartItemUnitPrice(item)
                       )}{" "}
                       c/u
                     </p>
@@ -1171,7 +1424,7 @@ export function PosTerminal({
                     <button
                       type="button"
                       onClick={() =>
-                        updateCartQty(item.product.id, item.quantity - 1)
+                        updateCartQty(item.key, item.quantity - 1)
                       }
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white active:scale-95"
                     >
@@ -1183,7 +1436,7 @@ export function PosTerminal({
                     <button
                       type="button"
                       onClick={() =>
-                        updateCartQty(item.product.id, item.quantity + 1)
+                        updateCartQty(item.key, item.quantity + 1)
                       }
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white active:scale-95"
                     >
@@ -1191,7 +1444,7 @@ export function PosTerminal({
                     </button>
                     <button
                       type="button"
-                      onClick={() => updateCartQty(item.product.id, 0)}
+                      onClick={() => updateCartQty(item.key, 0)}
                       className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg text-red-500 hover:bg-red-50"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -1669,7 +1922,14 @@ export function PosTerminal({
                   : "Apartados",
               icon: ReceiptText,
             },
-            { id: "historial", label: "Ventas", icon: History },
+            {
+              id: "historial",
+              label:
+                pendingUnlinkedItemsCount > 0
+                  ? `Ventas (${pendingUnlinkedItemsCount})`
+                  : "Ventas",
+              icon: History,
+            },
             { id: "caja", label: "Caja", icon: Wallet },
           ] as const
         ).map((tab) => {
@@ -1710,43 +1970,251 @@ export function PosTerminal({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-2">
-              <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
-                <button
+            <button
+              type="button"
+              onClick={() => setIsQuickChargeOpen((prev) => !prev)}
+              className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-extrabold transition-all active:scale-95 ${
+                isQuickChargeOpen
+                  ? "border-[#E11D62] bg-[#FFF0F4] text-[#E11D62]"
+                  : "border-[#18181B] bg-[#18181B] text-white hover:bg-[#E11D62] hover:border-[#E11D62]"
+              }`}
+            >
+              <Calculator className="h-4 w-4 shrink-0" />
+              <span>
+                {isQuickChargeOpen ? "Ocultar cobro rápido" : "Cobro rápido ($)"}
+              </span>
+            </button>
+          </div>
+
+          {/* PANEL DE COBRO RÁPIDO POR MONTO LIBRE (PARA VENDER SIN ARTÍCULO CARGADO) */}
+          {isQuickChargeOpen && (
+            <div className="rounded-2xl border-2 border-[#FECDD8] bg-gradient-to-br from-white to-[#FFF7F9] p-4 shadow-xs sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E11D62] text-white">
+                      <Calculator className="h-4 w-4" />
+                    </span>
+                    <h2 className="text-sm font-extrabold text-[#18181B]">
+                      Cobro rápido por monto libre
+                    </h2>
+                  </div>
+                  <p className="mt-1 text-xs text-[#52525B]">
+                    Cobra con efectivo, transferencia, tarjeta o Point Smart 2
+                    sin tener el artículo cargado. Después podrás asociarlo a su
+                    producto desde <strong>Ventas</strong>.
+                  </p>
+                </div>
+                {products.some((p) => p.is_active) && (
+                  <button
+                    type="button"
+                    onClick={() => setIsQuickChargeOpen(false)}
+                    className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                    aria-label="Cerrar panel de cobro rápido"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-12">
+                <div className="sm:col-span-4">
+                  <label className="mb-1 block text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">
+                    Monto unitario ($) *
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0.01"
+                    value={quickAmount}
+                    onChange={(e) => setQuickAmount(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddQuickCharge(false);
+                      }
+                    }}
+                    placeholder="Ej. 450.00"
+                    className="tabular-nums w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 text-lg font-extrabold text-[#18181B] focus:border-[#E11D62] focus:outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-5">
+                  <label className="mb-1 block text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">
+                    Concepto / Referencia (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={quickDescription}
+                    onChange={(e) => setQuickDescription(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddQuickCharge(false);
+                      }
+                    }}
+                    placeholder="Ej. Blusa negra M, Perfume, Aretes..."
+                    className="w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-3 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <label className="mb-1 block text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">
+                    Cantidad
+                  </label>
+                  <div className="flex h-[46px] items-center justify-between rounded-xl border border-[#E4E4E7] bg-white px-2">
+                    <button
+                      type="button"
+                      onClick={() => setQuickQty((q) => Math.max(1, q - 1))}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F8F9FA] text-[#18181B] hover:bg-zinc-200 active:scale-95"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="tabular-nums text-sm font-extrabold text-[#18181B]">
+                      {quickQty}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQuickQty((q) => q + 1)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F8F9FA] text-[#18181B] hover:bg-zinc-200 active:scale-95"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3.5 flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <Button
                   type="button"
-                  onClick={() => setCategory("todas")}
+                  variant="outline"
+                  size="sm"
+                  className="w-full sm:w-auto"
+                  onClick={() => handleAddQuickCharge(false)}
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Agregar al carrito</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="w-full sm:w-auto"
+                  onClick={() => handleAddQuickCharge(true)}
+                >
+                  <ShoppingBag className="h-4 w-4" />
+                  <span>Agregar y cobrar ahora</span>
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Lista compacta de montos libres ya agregados al carrito */}
+          {cart.some((item) => item.kind === "custom") && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
+              <p className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-800">
+                <Tag className="h-3.5 w-3.5" />
+                <span>Montos libres en tu cobro actual</span>
+              </p>
+              <div className="space-y-1.5">
+                {cart
+                  .filter((item) => item.kind === "custom")
+                  .map((item) => (
+                    <div
+                      key={item.key}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs shadow-2xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-[#18181B]">
+                          {item.quantity}x {item.name}
+                        </p>
+                        <p className="tabular-nums text-[11px] text-[#52525B]">
+                          {financialCalculatorService.formatMXN(item.unitPrice)}{" "}
+                          c/u · Total:{" "}
+                          <strong className="text-[#E11D62]">
+                            {financialCalculatorService.formatMXN(
+                              item.unitPrice * item.quantity
+                            )}
+                          </strong>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateCartQty(item.key, 0)}
+                        className="rounded-lg p-1.5 text-red-500 hover:bg-red-50"
+                        aria-label="Quitar monto libre"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setCategory("todas")}
+                className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold ${
+                  category === "todas"
+                    ? "bg-[#18181B] text-white"
+                    : "border border-[#E4E4E7] bg-white text-[#52525B]"
+                }`}
+              >
+                Todas
+              </button>
+              {PRODUCT_CATEGORIES.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  onClick={() => setCategory(c.value)}
                   className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold ${
-                    category === "todas"
+                    category === c.value
                       ? "bg-[#18181B] text-white"
                       : "border border-[#E4E4E7] bg-white text-[#52525B]"
                   }`}
                 >
-                  Todas
+                  {c.label}
                 </button>
-                {PRODUCT_CATEGORIES.map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    onClick={() => setCategory(c.value)}
-                    className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold ${
-                      category === c.value
-                        ? "bg-[#18181B] text-white"
-                        : "border border-[#E4E4E7] bg-white text-[#52525B]"
-                    }`}
-                  >
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-              <ViewModeToggle mode={viewMode} onChange={setViewMode} />
+              ))}
             </div>
+            <ViewModeToggle mode={viewMode} onChange={setViewMode} />
           </div>
 
-          {viewMode === "cards" ? (
+          {filteredProducts.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-white p-8 text-center">
+              <Store className="mx-auto h-7 w-7 text-zinc-400" />
+              <p className="mt-2 text-sm font-extrabold text-[#18181B]">
+                {products.length === 0
+                  ? "Aún no tienes artículos cargados en el catálogo"
+                  : "No se encontraron artículos con ese filtro"}
+              </p>
+              <p className="mt-1 text-xs text-[#52525B]">
+                Puedes seguir vendiendo normalmente usando{" "}
+                <strong>Cobro rápido por monto libre</strong> y asociar la venta
+                después cuando registres tus artículos.
+              </p>
+              {!isQuickChargeOpen && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-3.5"
+                  onClick={() => setIsQuickChargeOpen(true)}
+                >
+                  <Calculator className="h-4 w-4" />
+                  <span>Abrir cobro rápido ($)</span>
+                </Button>
+              )}
+            </div>
+          ) : viewMode === "cards" ? (
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
               {filteredProducts.map((product) => {
                 const inCart =
-                  cart.find((c) => c.product.id === product.id)?.quantity ?? 0;
+                  cart.find(
+                    (c) => c.kind === "catalog" && c.product.id === product.id
+                  )?.quantity ?? 0;
                 return (
                   <button
                     key={product.id}
@@ -1801,7 +2269,9 @@ export function PosTerminal({
             <div className="space-y-2">
               {filteredProducts.map((product) => {
                 const inCart =
-                  cart.find((c) => c.product.id === product.id)?.quantity ?? 0;
+                  cart.find(
+                    (c) => c.kind === "catalog" && c.product.id === product.id
+                  )?.quantity ?? 0;
                 return (
                   <button
                     key={product.id}
@@ -1994,78 +2464,204 @@ export function PosTerminal({
       {/* =================================================================== */}
       {activeTab === "historial" && (
         <div className="space-y-3">
-          {sales.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-white p-10 text-center text-sm text-[#52525B]">
-              Aún no hay ventas registradas en el Punto de Venta.
-            </div>
-          ) : (
-            sales.map((sale) => (
-              <div
-                key={sale.id}
-                className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-5"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-extrabold text-[#18181B]">
-                        {sale.folio}
-                      </span>
-                      <Badge
-                        variant={
-                          sale.status === "Completada"
-                            ? "success"
-                            : sale.status === "Apartado"
-                              ? "warning"
-                              : "danger"
-                        }
-                      >
-                        {sale.status}
-                      </Badge>
-                      <Badge variant="neutral" className="capitalize">
-                        {sale.payment_method}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 text-xs text-[#52525B]">
-                      Cliente: <strong>{sale.customer_name}</strong> · Atendió:{" "}
-                      <strong>{sale.staff_name}</strong>
-                    </p>
-                    {sale.cancel_reason && (
-                      <p className="mt-1 text-xs font-semibold text-red-600">
-                        Cancelada ({sale.cancelled_by_staff_name}):{" "}
-                        {sale.cancel_reason}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <div className="text-right">
-                      <p className="tabular-nums text-base font-extrabold text-[#18181B]">
-                        {financialCalculatorService.formatMXN(
-                          Number(sale.total_amount)
-                        )}
-                      </p>
-                      <p className="tabular-nums text-[11px] text-[#52525B]">
-                        Cobrado:{" "}
-                        {financialCalculatorService.formatMXN(
-                          Number(sale.amount_paid)
-                        )}
-                      </p>
-                    </div>
-
-                    {sale.status !== "Cancelada" && (
-                      <button
-                        type="button"
-                        onClick={() => handleRequestCancelSale(sale)}
-                        title="Cancelar venta (requiere autorización)"
-                        className="rounded-lg border border-red-200 bg-red-50 p-2 text-red-600 hover:bg-red-600 hover:text-white"
-                      >
-                        <Ban className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
+          {pendingUnlinkedItemsCount > 0 && (
+            <div className="flex flex-col gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+                  <Link2 className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-xs font-extrabold text-amber-900">
+                    Tienes {pendingUnlinkedItemsCount}{" "}
+                    {pendingUnlinkedItemsCount === 1
+                      ? "cobro rápido pendiente"
+                      : "cobros rápidos pendientes"}{" "}
+                    de asociar a un artículo
+                  </p>
+                  <p className="text-[11px] text-amber-800/90">
+                    Tus ingresos y caja ya están registrados. Cuando cargues el
+                    artículo en Inventario, asócialo aquí para llevar costos y
+                    stock exactos.
+                  </p>
                 </div>
               </div>
-            ))
+
+              <div className="flex shrink-0 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setHistoryFilter("all")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                    historyFilter === "all"
+                      ? "bg-[#18181B] text-white"
+                      : "border border-amber-200 bg-white text-[#52525B]"
+                  }`}
+                >
+                  Todas ({sales.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHistoryFilter("pending_link")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                    historyFilter === "pending_link"
+                      ? "bg-amber-600 text-white"
+                      : "border border-amber-300 bg-white text-amber-800"
+                  }`}
+                >
+                  Por asociar ({pendingLinkSales.length})
+                </button>
+              </div>
+            </div>
+          )}
+
+          {visibleHistorySales.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-white p-10 text-center text-sm text-[#52525B]">
+              {historyFilter === "pending_link"
+                ? "¡Excelente! No tienes cobros rápidos pendientes por asociar."
+                : "Aún no hay ventas registradas en el Punto de Venta."}
+            </div>
+          ) : (
+            visibleHistorySales.map((sale) => {
+              const unlinkedCount =
+                sale.status !== "Cancelada"
+                  ? sale.pos_sale_items.filter((i) => i.product_id === null)
+                      .length
+                  : 0;
+
+              return (
+                <div
+                  key={sale.id}
+                  className={`rounded-2xl border bg-white p-4 shadow-xs sm:p-5 ${
+                    unlinkedCount > 0
+                      ? "border-amber-200 ring-1 ring-amber-100"
+                      : "border-[#E4E4E7]"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-base font-extrabold text-[#18181B]">
+                          {sale.folio}
+                        </span>
+                        <Badge
+                          variant={
+                            sale.status === "Completada"
+                              ? "success"
+                              : sale.status === "Apartado"
+                                ? "warning"
+                                : "danger"
+                          }
+                        >
+                          {sale.status}
+                        </Badge>
+                        <Badge variant="neutral" className="capitalize">
+                          {sale.payment_method}
+                        </Badge>
+                        {unlinkedCount > 0 && (
+                          <Badge variant="warning">Por asociar</Badge>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs text-[#52525B]">
+                        Cliente: <strong>{sale.customer_name}</strong> ·
+                        Atendió: <strong>{sale.staff_name}</strong> ·{" "}
+                        {new Date(sale.created_at).toLocaleString("es-MX", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </p>
+                      {sale.cancel_reason && (
+                        <p className="mt-1 text-xs font-semibold text-red-600">
+                          Cancelada ({sale.cancelled_by_staff_name}):{" "}
+                          {sale.cancel_reason}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className="tabular-nums text-base font-extrabold text-[#18181B]">
+                          {financialCalculatorService.formatMXN(
+                            Number(sale.total_amount)
+                          )}
+                        </p>
+                        <p className="tabular-nums text-[11px] text-[#52525B]">
+                          Cobrado:{" "}
+                          {financialCalculatorService.formatMXN(
+                            Number(sale.amount_paid)
+                          )}
+                        </p>
+                      </div>
+
+                      {sale.status !== "Cancelada" && (
+                        <button
+                          type="button"
+                          onClick={() => handleRequestCancelSale(sale)}
+                          title="Cancelar venta (requiere autorización)"
+                          className="rounded-lg border border-red-200 bg-red-50 p-2 text-red-600 hover:bg-red-600 hover:text-white"
+                        >
+                          <Ban className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Detalle de conceptos vendidos + botón para asociar artículos pendientes */}
+                  {sale.pos_sale_items.length > 0 && (
+                    <div className="mt-3 space-y-1.5 border-t border-[#F4F4F5] pt-3">
+                      {sale.pos_sale_items.map((item) => {
+                        const isUnlinked = item.product_id === null;
+                        return (
+                          <div
+                            key={item.id}
+                            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs ${
+                              isUnlinked && sale.status !== "Cancelada"
+                                ? "border border-amber-200 bg-amber-50/70"
+                                : "bg-[#F8F9FA]"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-[#18181B]">
+                                  {item.quantity}x {item.product_name}
+                                </span>
+                                <span className="text-[10px] font-semibold text-[#52525B]">
+                                  [{item.product_sku}]
+                                </span>
+                              </div>
+                              <p className="tabular-nums text-[11px] text-[#52525B]">
+                                {financialCalculatorService.formatMXN(
+                                  Number(item.unit_sale_price)
+                                )}{" "}
+                                c/u · Subtotal:{" "}
+                                <strong className="text-[#18181B]">
+                                  {financialCalculatorService.formatMXN(
+                                    Number(item.line_subtotal)
+                                  )}
+                                </strong>
+                              </p>
+                            </div>
+
+                            {isUnlinked && sale.status !== "Cancelada" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="border-amber-300 bg-white text-amber-900 hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62]"
+                                onClick={() =>
+                                  setLinkingTarget({ sale, item })
+                                }
+                              >
+                                <Link2 className="h-3.5 w-3.5" />
+                                <span>Asociar artículo</span>
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })
           )}
         </div>
       )}

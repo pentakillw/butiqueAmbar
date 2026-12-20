@@ -180,12 +180,16 @@ export interface PosOrderWithDetails extends PosOrder {
   readonly alerts?: readonly ReconciliationAlert[];
 }
 
+export const QUICK_SALE_SKU = "VENTA-LIBRE" as const;
+
 export interface CreatePosOrderItemPayload {
-  readonly product_id: string;
+  readonly product_id?: string | null;
   readonly quantity: number;
   readonly discount_amount?: number;
   readonly size?: string | null;
   readonly color?: string | null;
+  readonly custom_name?: string;
+  readonly custom_unit_price?: number;
 }
 
 export interface CreatePosOrderPayload {
