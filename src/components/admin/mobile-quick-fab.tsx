@@ -160,7 +160,9 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
   const isCartBarVisible =
     pathname.startsWith("/admin/pos") && posCartCount > 0;
 
-  if (isFormOpen) {
+  // Inteligente: se oculta automáticamente mientras hay una venta en curso,
+  // carrito activo o formulario abierto para no estorbar nunca al cobrar.
+  if (isFormOpen || isCartBarVisible) {
     return null;
   }
 
@@ -181,11 +183,7 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
         )}
       </AnimatePresence>
 
-      <div
-        className={`fixed right-4 z-40 flex flex-col items-end gap-2.5 transition-all duration-200 ${
-          isCartBarVisible ? "bottom-40" : "bottom-[4.85rem]"
-        }`}
-      >
+      <div className="fixed right-4 bottom-[calc(5.1rem+env(safe-area-inset-bottom))] z-40 flex flex-col items-end gap-2.5 transition-all duration-200">
         <AnimatePresence>
           {isOpen && (
             <motion.div
@@ -206,9 +204,9 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
                     exit={{ opacity: 0, y: 6 }}
                     transition={{ delay: idx * 0.02, duration: 0.14 }}
                     onClick={item.onClick}
-                    className="flex items-center gap-2.5 rounded-full border border-zinc-200/90 bg-white/95 py-1.5 pl-4 pr-1.5 shadow-lg backdrop-blur-md active:scale-95"
+                    className="flex items-center gap-2.5 rounded-full border border-zinc-200/90 bg-white/95 py-2 pl-4 pr-2 shadow-lg backdrop-blur-md active:scale-95"
                   >
-                    <span className="text-xs font-semibold text-[#18181B]">
+                    <span className="text-sm font-bold text-[#18181B]">
                       {item.label}
                     </span>
                     <span
@@ -223,7 +221,7 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
           )}
         </AnimatePresence>
 
-        {/* Botón flotante minimalista: solo círculo elegante con signo + */}
+        {/* Botón flotante inteligente: respetuoso del área segura de iPhone y tamaño estilizado */}
         <motion.button
           type="button"
           whileTap={{ scale: 0.9 }}
@@ -232,7 +230,7 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
           aria-label={
             isOpen ? "Cerrar accesos rápidos" : "Abrir accesos rápidos"
           }
-          className={`flex h-14 w-14 items-center justify-center rounded-full shadow-lg shadow-[#E11D62]/30 ring-2 ring-white/90 transition-colors ${
+          className={`flex h-12 w-12 items-center justify-center rounded-full shadow-lg shadow-[#E11D62]/30 ring-2 ring-white/95 transition-colors ${
             isOpen
               ? "bg-[#18181B] text-white shadow-black/25"
               : "bg-gradient-to-br from-[#FF2E5B] to-[#E11D62] text-white"
@@ -243,7 +241,7 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
             transition={{ type: "spring", stiffness: 360, damping: 24 }}
             className="flex items-center justify-center"
           >
-            <Plus className="h-6 w-6 stroke-[2.25]" />
+            <Plus className="h-5 w-5 stroke-[2.4]" />
           </motion.span>
         </motion.button>
       </div>

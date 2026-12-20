@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { AdminProfileMenu } from "@/components/admin/admin-profile-menu";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
+import { MobileQuickFab } from "@/components/admin/mobile-quick-fab";
 import { StaffSessionProvider } from "@/components/admin/staff-session-context";
 import { PwaInstallButton } from "@/components/pwa-install-button";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -93,10 +94,13 @@ export default async function ProtectedAdminLayout({
   }
 
   const posRepository = new PosRepository(supabase);
-  const [staffMembers, branches] = await Promise.all([
+  const [staffMembers, branches, shifts] = await Promise.all([
     posRepository.findStaffMembers(),
     posRepository.findBranches(),
+    posRepository.findShifts(),
   ]);
+
+  const hasOpenShift = shifts.some((shift) => shift.status === "abierto");
 
   return (
     <StaffSessionProvider
@@ -125,6 +129,7 @@ export default async function ProtectedAdminLayout({
             <div className="mx-auto max-w-6xl">{children}</div>
           </main>
         </div>
+        <MobileQuickFab initialHasOpenShift={hasOpenShift} />
       </div>
     </StaffSessionProvider>
   );

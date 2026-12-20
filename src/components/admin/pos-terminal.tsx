@@ -12,7 +12,9 @@ import {
   Clock,
   CreditCard,
   History,
+  LayoutGrid,
   Link2,
+  List,
   Lock,
   Minus,
   Plus,
@@ -498,17 +500,21 @@ export function PosTerminal({
     };
   }, [isAnyFormOpen]);
 
-  // Notifica al Botón Flotante si hay carrito activo o turno abierto
+  // Notifica al Botón Flotante si hay venta activa (carrito o cobro rápido abierto) para ocultarse inteligentemente
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent("ambar:pos-state", {
         detail: {
-          cartCount: isAnyFormOpen ? 0 : cartCount,
+          cartCount: isAnyFormOpen
+            ? 0
+            : cartCount > 0 || (activeTab === "vender" && isQuickChargeOpen)
+              ? Math.max(1, cartCount)
+              : 0,
           hasOpenShift: Boolean(currentShift),
         },
       })
     );
-  }, [cartCount, currentShift, isAnyFormOpen]);
+  }, [cartCount, currentShift, isAnyFormOpen, activeTab, isQuickChargeOpen]);
 
   const handleOpenShiftInline = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -2400,81 +2406,79 @@ export function PosTerminal({
   }
 
   return (
-    <div className="space-y-4">
-      {/* BARRA SUPERIOR LIMPIA Y MINIMALISTA */}
-      <div className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <div className="flex items-center justify-between gap-2 sm:justify-start">
-              <h1 className="text-xl font-extrabold tracking-tight text-[#18181B] sm:text-2xl">
-                Punto de Venta
-              </h1>
-              <button
-                type="button"
-                onClick={() => setIsPointHealthOpen(true)}
-                title="Ver estado de terminal Mercado Pago Point Smart 2"
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ring-1 transition-all active:scale-95 ${
-                  pointStatus === "online"
-                    ? "bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100"
-                    : pointStatus === "checking"
-                      ? "bg-zinc-100 text-zinc-600 ring-zinc-200"
-                      : "bg-amber-50 text-amber-800 ring-amber-200 hover:bg-amber-100"
-                }`}
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    pointStatus === "online"
-                      ? "bg-emerald-500"
-                      : pointStatus === "checking"
-                        ? "animate-pulse bg-zinc-400"
-                        : "bg-amber-500"
-                  }`}
-                />
-                <Smartphone className="h-3.5 w-3.5" />
-                <span>
-                  {pointStatus === "online"
-                    ? "Point lista"
-                    : pointStatus === "checking"
-                      ? "Point..."
-                      : "Point"}
-                </span>
-              </button>
-            </div>
-
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#52525B] sm:text-sm">
-              <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Caja abierta
-              </span>
-              <span aria-hidden="true" className="text-zinc-300">•</span>
-              <span className="tabular-nums font-extrabold text-[#E11D62]">
-                En caja:{" "}
-                {financialCalculatorService.formatMXN(
-                  liveShiftTotals.expectedCash
-                )}
-              </span>
-            </div>
+    <div className="space-y-3.5">
+      {/* ENCABEZADO ULTRA-LIMPIO DE UNA SOLA FILA CON ACCIONES DISCRETAS */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="truncate text-xl font-extrabold tracking-tight text-[#18181B] sm:text-2xl">
+            Punto de Venta
+          </h1>
+          <div className="mt-0.5 flex items-center gap-2 text-xs text-[#52525B] sm:text-sm">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              Caja
+            </span>
+            <span className="tabular-nums font-extrabold text-[#18181B]">
+              {financialCalculatorService.formatMXN(
+                liveShiftTotals.expectedCash
+              )}
+            </span>
           </div>
+        </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsExpenseModalOpen(true)}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-2.5 text-sm font-bold text-[#18181B] transition-colors hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62] active:scale-95 sm:flex-none"
-            >
-              <ArrowDownCircle className="h-4 w-4 text-[#E11D62]" />
-              <span>Gasto</span>
-            </button>
+        {/* Acciones discretas por ícono en móvil, ícono + texto en escritorio */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setIsPointHealthOpen(true)}
+            aria-label="Estado de terminal Point Smart 2"
+            title={
+              pointStatus === "online"
+                ? "Point Smart 2: Lista"
+                : "Revisar Point Smart 2"
+            }
+            className={`relative flex h-10 w-10 items-center justify-center rounded-xl border transition-all active:scale-95 sm:w-auto sm:gap-1.5 sm:px-3 ${
+              pointStatus === "online"
+                ? "border-emerald-200 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100"
+                : pointStatus === "checking"
+                  ? "border-[#E4E4E7] bg-white text-zinc-500"
+                  : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+            }`}
+          >
+            <Smartphone className="h-4 w-4 shrink-0" />
+            <span
+              className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full sm:static ${
+                pointStatus === "online"
+                  ? "bg-emerald-500"
+                  : pointStatus === "checking"
+                    ? "animate-pulse bg-zinc-400"
+                    : "bg-amber-500"
+              }`}
+            />
+            <span className="hidden text-xs font-bold sm:inline">Point</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setIsCloseShiftModalOpen(true)}
-              className="flex flex-[1.3] items-center justify-center gap-1.5 rounded-xl bg-[#18181B] px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition-all hover:bg-[#E11D62] active:scale-95 sm:flex-none"
-            >
-              <Lock className="h-4 w-4 text-[#FF6B8B]" />
-              <span>Corte de Caja</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsExpenseModalOpen(true)}
+            aria-label="Registrar gasto o salida de efectivo"
+            title="Registrar gasto"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E4E4E7] bg-white text-[#18181B] transition-colors hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62] active:scale-95 sm:w-auto sm:gap-1.5 sm:px-3"
+          >
+            <ArrowDownCircle className="h-4 w-4 text-[#E11D62]" />
+            <span className="hidden text-xs font-bold sm:inline">Gasto</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsCloseShiftModalOpen(true)}
+            aria-label="Realizar corte y cerrar caja"
+            title="Corte / Cerrar caja"
+            className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#18181B] px-3 text-xs font-extrabold text-white shadow-xs transition-all hover:bg-[#E11D62] active:scale-95 sm:px-3.5"
+          >
+            <Lock className="h-3.5 w-3.5 text-[#FF6B8B]" />
+            <span>Corte</span>
+          </button>
         </div>
       </div>
 
@@ -2500,8 +2504,8 @@ export function PosTerminal({
         </div>
       )}
 
-      {/* PESTAÑAS UNIFICADAS (4 ACCIONES CLARAS CON ÍCONOS) */}
-      <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-[#E4E4E7] bg-white p-1.5 shadow-xs">
+      {/* PESTAÑAS MINIMALISTAS TIPO SEGMENTO */}
+      <div className="grid grid-cols-4 gap-1 rounded-2xl bg-zinc-200/70 p-1">
         {(
           [
             { id: "vender", label: "Vender", icon: Store },
@@ -2531,13 +2535,13 @@ export function PosTerminal({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 text-xs font-extrabold transition-all sm:flex-row sm:gap-2 sm:py-3 sm:text-sm ${
+              className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-xs font-extrabold transition-all sm:flex-row sm:gap-2 sm:py-2.5 sm:text-sm ${
                 isActive
-                  ? "bg-[#E11D62] text-white shadow-sm shadow-[#E11D62]/25"
-                  : "text-[#52525B] hover:bg-[#F8F9FA] hover:text-[#18181B]"
+                  ? "bg-white text-[#E11D62] shadow-xs"
+                  : "text-[#52525B] hover:text-[#18181B]"
               }`}
             >
-              <Icon className="h-5 w-5 shrink-0" />
+              <Icon className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
               <span className="truncate">{tab.label}</span>
             </button>
           );
@@ -2548,7 +2552,8 @@ export function PosTerminal({
       {/* TAB 1: VENDER                                                       */}
       {/* =================================================================== */}
       {activeTab === "vender" && (
-        <div className="space-y-3.5">
+        <div className="space-y-3">
+          {/* Fila única limpia: Buscador + Cobro rápido + Alternar vista */}
           <div className="flex items-center gap-2">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
@@ -2556,7 +2561,7 @@ export function PosTerminal({
                 type="text"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar producto o SKU..."
+                placeholder="Buscar artículo o SKU..."
                 className="w-full rounded-xl border border-[#E4E4E7] bg-white py-2.5 pl-10 pr-3 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
               />
             </div>
@@ -2564,20 +2569,46 @@ export function PosTerminal({
             <button
               type="button"
               onClick={() => setIsQuickChargeOpen((prev) => !prev)}
-              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-extrabold transition-all active:scale-95 ${
+              aria-label="Cobro rápido por monto libre"
+              title="Cobrar por monto sin artículo cargado"
+              className={`inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-extrabold transition-all active:scale-95 ${
                 isQuickChargeOpen
                   ? "border-[#E11D62] bg-[#FFF0F4] text-[#E11D62]"
-                  : "border-[#18181B] bg-[#18181B] text-white hover:border-[#E11D62] hover:bg-[#E11D62]"
+                  : "border-[#E4E4E7] bg-white text-[#18181B] hover:border-[#E11D62] hover:text-[#E11D62]"
               }`}
             >
-              <Calculator className="h-4 w-4 shrink-0" />
-              <span className="sm:hidden">
-                {isQuickChargeOpen ? "Cerrar" : "Monto $"}
-              </span>
+              <Calculator className="h-4 w-4 shrink-0 text-[#E11D62]" />
+              <span className="sm:hidden">+$</span>
               <span className="hidden sm:inline">
-                {isQuickChargeOpen ? "Ocultar monto" : "Cobro rápido ($)"}
+                {isQuickChargeOpen ? "Ocultar monto" : "Monto libre"}
               </span>
             </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setViewMode((prev) => (prev === "cards" ? "list" : "cards"))
+              }
+              aria-label={
+                viewMode === "cards"
+                  ? "Cambiar a vista de lista"
+                  : "Cambiar a vista de tarjetas"
+              }
+              title={
+                viewMode === "cards" ? "Ver como lista" : "Ver como tarjetas"
+              }
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E4E4E7] bg-white text-[#52525B] transition-colors hover:border-[#18181B] hover:text-[#18181B] active:scale-95 sm:hidden"
+            >
+              {viewMode === "cards" ? (
+                <List className="h-4 w-4" />
+              ) : (
+                <LayoutGrid className="h-4 w-4" />
+              )}
+            </button>
+
+            <div className="hidden sm:block">
+              <ViewModeToggle mode={viewMode} onChange={setViewMode} />
+            </div>
           </div>
 
           {/* PANEL DE COBRO RÁPIDO POR MONTO LIBRE (PARA VENDER SIN ARTÍCULO CARGADO) */}
@@ -2746,35 +2777,33 @@ export function PosTerminal({
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-2">
-            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+          {/* Categorías con 100% del ancho libre (sin cortes) */}
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
+            <button
+              type="button"
+              onClick={() => setCategory("todas")}
+              className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition-colors sm:text-sm ${
+                category === "todas"
+                  ? "bg-[#18181B] text-white"
+                  : "border border-[#E4E4E7] bg-white text-[#52525B] hover:text-[#18181B]"
+              }`}
+            >
+              Todas
+            </button>
+            {PRODUCT_CATEGORIES.map((c) => (
               <button
+                key={c.value}
                 type="button"
-                onClick={() => setCategory("todas")}
-                className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold ${
-                  category === "todas"
+                onClick={() => setCategory(c.value)}
+                className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition-colors sm:text-sm ${
+                  category === c.value
                     ? "bg-[#18181B] text-white"
-                    : "border border-[#E4E4E7] bg-white text-[#52525B]"
+                    : "border border-[#E4E4E7] bg-white text-[#52525B] hover:text-[#18181B]"
                 }`}
               >
-                Todas
+                {c.label}
               </button>
-              {PRODUCT_CATEGORIES.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  onClick={() => setCategory(c.value)}
-                  className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold ${
-                    category === c.value
-                      ? "bg-[#18181B] text-white"
-                      : "border border-[#E4E4E7] bg-white text-[#52525B]"
-                  }`}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-            <ViewModeToggle mode={viewMode} onChange={setViewMode} />
+            ))}
           </div>
 
           {filteredProducts.length === 0 ? (
