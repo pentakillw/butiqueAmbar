@@ -19,6 +19,7 @@ import {
   Minus,
   Plus,
   ReceiptText,
+  ScanBarcode,
   Search,
   ShoppingBag,
   Smartphone,
@@ -31,6 +32,7 @@ import {
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { BarcodeScannerModal } from "@/components/admin/barcode-scanner-modal";
 import { PointHealthModal } from "@/components/admin/pos-checkout/point-health-modal";
 import { PointWaitingModal } from "@/components/admin/pos-checkout/point-waiting-modal";
 import { PosTicketModal } from "@/components/admin/pos-checkout/pos-ticket-modal";
@@ -161,10 +163,11 @@ export function PosTerminal({
   const [isOpeningCash, setIsOpeningCash] = useState(false);
   const [showClosedHistory, setShowClosedHistory] = useState(false);
 
-  // Modales de Caja (Corte, Gasto y Salida del POS)
+  // Modales de Caja (Corte, Gasto, Salida del POS y Escáner)
   const [isCloseShiftModalOpen, setIsCloseShiftModalOpen] = useState(false);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [isExitPosModalOpen, setIsExitPosModalOpen] = useState(false);
+  const [isPosScannerOpen, setIsPosScannerOpen] = useState(false);
 
   // Estado principal del POS
   const [activeTab, setActiveTab] = useState<PosTab>("vender");
@@ -484,6 +487,7 @@ export function PosTerminal({
     isExpenseModalOpen ||
     isCloseShiftModalOpen ||
     isExitPosModalOpen ||
+    isPosScannerOpen ||
     isCheckoutOpen ||
     Boolean(paymentSale) ||
     Boolean(linkingTarget);
@@ -826,6 +830,52 @@ export function PosTerminal({
           quantity: 1,
         },
       ];
+    });
+  };
+
+  const handlePosBarcodeScanned = (rawCode: string) => {
+    const code = rawCode.trim().toUpperCase();
+    setIsPosScannerOpen(false);
+    if (!code) return;
+
+    const matched = products.find(
+      (p) => p.is_active && p.sku.trim().toUpperCase() === code
+    );
+
+    if (!matched) {
+      setSearch(code);
+      setFeedback({
+        type: "error",
+        text: `No se encontró el SKU "${code}". Puedes cobrarlo con Monto libre (+$).`,
+      });
+      return;
+    }
+
+    if (matched.stock <= 0) {
+      setFeedback({
+        type: "error",
+        text: `"${matched.name}" está agotado (0 uds en inventario).`,
+      });
+      return;
+    }
+
+    const currentInCart =
+      cart.find((i) => i.kind === "catalog" && i.product.id === matched.id)
+        ?.quantity ?? 0;
+
+    if (currentInCart >= matched.stock) {
+      setFeedback({
+        type: "error",
+        text: `Ya tienes el máximo disponible (${matched.stock} uds) de "${matched.name}" en tu cobro.`,
+      });
+      return;
+    }
+
+    addToCart(matched);
+    setSearch("");
+    setFeedback({
+      type: "success",
+      text: `Agregado: ${matched.name} (${financialCalculatorService.formatMXN(Number(matched.sale_price))})`,
     });
   };
 
@@ -2569,7 +2619,7 @@ export function PosTerminal({
       {/* =================================================================== */}
       {activeTab === "vender" && (
         <div className="space-y-3">
-          {/* Fila única limpia: Buscador + Cobro rápido + Alternar vista */}
+          {/* Fila única estratégica: Buscador con escáner integrado + Monto libre + Alternar vista */}
           <div className="flex items-center gap-2">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
@@ -2577,9 +2627,32 @@ export function PosTerminal({
                 type="text"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar artículo o SKU..."
-                className="w-full rounded-xl border border-[#E4E4E7] bg-white py-2.5 pl-10 pr-3 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && search.trim()) {
+                    const exactMatch = products.find(
+                      (p) =>
+                        p.is_active &&
+                        p.sku.trim().toUpperCase() ===
+                          search.trim().toUpperCase()
+                    );
+                    if (exactMatch) {
+                      event.preventDefault();
+                      handlePosBarcodeScanned(exactMatch.sku);
+                    }
+                  }
+                }}
+                placeholder="Buscar o escanear SKU..."
+                className="w-full rounded-xl border border-[#E4E4E7] bg-white py-2.5 pl-10 pr-12 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
               />
+              <button
+                type="button"
+                onClick={() => setIsPosScannerOpen(true)}
+                aria-label="Escanear código de barras para agregar al carrito"
+                title="Escanear código de barras"
+                className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg bg-[#18181B] text-white shadow-2xs transition-colors hover:bg-[#E11D62] active:scale-95"
+              >
+                <ScanBarcode className="h-4 w-4" />
+              </button>
             </div>
 
             <button
@@ -3526,6 +3599,15 @@ export function PosTerminal({
             </div>
           </div>
         </div>
+      )}
+
+      {isPosScannerOpen && (
+        <BarcodeScannerModal
+          title="Escanear para vender"
+          subtitle="Apunta al código de barras para agregar la prenda al instante."
+          onDetected={handlePosBarcodeScanned}
+          onClose={() => setIsPosScannerOpen(false)}
+        />
       )}
 
       {isPointHealthOpen && (
