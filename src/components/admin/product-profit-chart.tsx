@@ -15,8 +15,8 @@ function clampPercent(value: number): number {
 }
 
 /**
- * Gráfica de columna / barra horizontal compacta y profesional que desglosa
- * el precio de venta por porcentaje (%) y monto ($) en Costo, Comisión y Ganancia Neta.
+ * Gráfica de columnas horizontales limpias con la información ($ y %)
+ * directamente sobre cada barra, garantizando contraste y lectura clara en móvil.
  */
 export function ProductProfitChart({
   breakdown,
@@ -32,15 +32,7 @@ export function ProductProfitChart({
   const costPct = base > 0 ? clampPercent((costPrice / base) * 100) : 0;
   const commissionPct = base > 0 ? clampPercent((commission / base) * 100) : 0;
   const profitPct =
-    base > 0 && netProfit > 0 ? clampPercent((netProfit / base) * 100) : 0;
-
-  const totalPositive = costPct + commissionPct + profitPct;
-  const costWidth =
-    totalPositive > 0 ? (costPct / totalPositive) * 100 : 0;
-  const commissionWidth =
-    totalPositive > 0 ? (commissionPct / totalPositive) * 100 : 0;
-  const profitWidth =
-    totalPositive > 0 ? (profitPct / totalPositive) * 100 : 0;
+    salePrice > 0 ? Math.round((netProfit / salePrice) * 10000) / 100 : 0;
 
   const rows = [
     {
@@ -48,8 +40,10 @@ export function ProductProfitChart({
       label: "Costo",
       amount: costPrice,
       percent: costPct,
+      fillWidth: Math.min(100, Math.max(0, costPct)),
+      trackClass: "bg-[#F4F4F5]",
+      fillClass: "bg-zinc-300/80",
       dotClass: "bg-zinc-700",
-      barClass: "bg-zinc-700",
       valueClass: "text-[#18181B]",
     },
     {
@@ -57,85 +51,72 @@ export function ProductProfitChart({
       label: "Comisión",
       amount: commission,
       percent: commissionPct,
-      dotClass: "bg-amber-400",
-      barClass: "bg-amber-400",
+      fillWidth: Math.min(100, Math.max(0, commissionPct)),
+      trackClass: "bg-[#F4F4F5]",
+      fillClass: "bg-amber-200/90",
+      dotClass: "bg-amber-500",
       valueClass: "text-[#18181B]",
     },
     {
       id: "profit",
       label: netProfit < 0 ? "Pérdida" : "Ganancia",
       amount: netProfit,
-      percent:
-        salePrice > 0
-          ? Math.round((netProfit / salePrice) * 10000) / 100
-          : 0,
-      dotClass: breakdown.isProfitable ? "bg-emerald-500" : "bg-red-500",
-      barClass: breakdown.isProfitable ? "bg-emerald-500" : "bg-red-500",
+      percent: profitPct,
+      fillWidth: Math.min(100, Math.max(0, Math.abs(profitPct))),
+      trackClass: breakdown.isProfitable ? "bg-[#F4F4F5]" : "bg-red-50",
+      fillClass: breakdown.isProfitable ? "bg-emerald-200/85" : "bg-red-200/90",
+      dotClass: breakdown.isProfitable ? "bg-emerald-600" : "bg-red-600",
       valueClass: breakdown.isProfitable
-        ? "text-emerald-700"
-        : "text-red-600",
+        ? "text-emerald-800"
+        : "text-red-700",
     },
   ] as const;
 
-  if (variant === "compact") {
-    return (
-      <div className="mt-3.5 space-y-2 rounded-xl bg-[#F8F9FA] p-3">
-        {/* Barra horizontal apilada (100% del precio de venta) */}
+  const renderBars = (compact: boolean) => (
+    <div
+      role="img"
+      aria-label={`Distribución del precio: Costo ${costPct}%, Comisión ${commissionPct}%, Ganancia ${profitPct}%`}
+      className={compact ? "space-y-1.5" : "space-y-2"}
+    >
+      {rows.map((row) => (
         <div
-          role="img"
-          aria-label={`Distribución del precio: Costo ${costPct}%, Comisión ${commissionPct}%, Ganancia ${breakdown.netMarginPercent}%`}
-          className="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-200"
+          key={row.id}
+          className={`relative flex items-center justify-between overflow-hidden rounded-xl px-3 ${
+            compact ? "h-8" : "h-9"
+          } ${row.trackClass}`}
         >
-          {costWidth > 0 && (
-            <div
-              className="h-full bg-zinc-700 transition-all duration-300"
-              style={{ width: `${costWidth}%` }}
-            />
-          )}
-          {commissionWidth > 0 && (
-            <div
-              className="h-full bg-amber-400 transition-all duration-300"
-              style={{ width: `${commissionWidth}%` }}
-            />
-          )}
-          {profitWidth > 0 && (
-            <div
-              className="h-full bg-emerald-500 transition-all duration-300"
-              style={{ width: `${profitWidth}%` }}
-            />
-          )}
-          {netProfit < 0 && (
-            <div className="h-full w-full bg-red-500/80 transition-all duration-300" />
-          )}
-        </div>
+          {/* Barra de relleno proporcional detrás del texto */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-y-0 left-0 rounded-xl transition-all duration-300 ${row.fillClass}`}
+            style={{ width: `${row.fillWidth}%` }}
+          />
 
-        {/* Leyenda compacta con monto ($) y porcentaje (%) */}
-        <div className="grid grid-cols-3 gap-1.5 text-xs">
-          {rows.map((row) => (
-            <div key={row.id} className="min-w-0">
-              <div className="flex items-center gap-1 text-[#52525B]">
-                <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${row.dotClass}`}
-                />
-                <span className="truncate font-semibold">{row.label}</span>
-              </div>
-              <p className={`tabular-nums mt-0.5 font-extrabold ${row.valueClass}`}>
-                {financialCalculatorService.formatMXN(row.amount)}
-              </p>
-              <p className="tabular-nums text-[11px] font-bold text-[#71717A]">
-                {row.percent}%
-              </p>
-            </div>
-          ))}
+          {/* Etiqueta a la izquierda */}
+          <span className="relative z-10 inline-flex items-center gap-1.5 text-xs font-bold text-[#18181B] sm:text-[13px]">
+            <span className={`h-2 w-2 shrink-0 rounded-full ${row.dotClass}`} />
+            <span>{row.label}</span>
+          </span>
+
+          {/* Precio ($) y porcentaje (%) a la derecha, directamente sobre la barra */}
+          <span className="tabular-nums relative z-10 flex items-center gap-2 text-xs sm:text-[13px]">
+            <strong className={`font-extrabold ${row.valueClass}`}>
+              {financialCalculatorService.formatMXN(row.amount)}
+            </strong>
+            <span className="font-bold text-[#3F3F46]">{row.percent}%</span>
+          </span>
         </div>
-      </div>
-    );
+      ))}
+    </div>
+  );
+
+  if (variant === "compact") {
+    return <div className="mt-3">{renderBars(true)}</div>;
   }
 
-  // Modo detallado para el formulario de creación / edición de producto
   return (
     <div className="rounded-2xl border border-[#FECDD8] bg-[#FFF9FA] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#E11D62]">
           <Calculator className="h-4 w-4 shrink-0" />
           <span>Desglose por prenda</span>
@@ -160,65 +141,7 @@ export function ProductProfitChart({
         </div>
       </div>
 
-      {/* Barra horizontal apilada general */}
-      <div
-        role="img"
-        aria-label={`Distribución del precio: Costo ${costPct}%, Comisión ${commissionPct}%, Ganancia ${breakdown.netMarginPercent}%`}
-        className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-zinc-200/90"
-      >
-        {costWidth > 0 && (
-          <div
-            className="h-full bg-zinc-700 transition-all duration-300"
-            style={{ width: `${costWidth}%` }}
-          />
-        )}
-        {commissionWidth > 0 && (
-          <div
-            className="h-full bg-amber-400 transition-all duration-300"
-            style={{ width: `${commissionWidth}%` }}
-          />
-        )}
-        {profitWidth > 0 && (
-          <div
-            className="h-full bg-emerald-500 transition-all duration-300"
-            style={{ width: `${profitWidth}%` }}
-          />
-        )}
-        {netProfit < 0 && (
-          <div className="h-full w-full bg-red-500/80 transition-all duration-300" />
-        )}
-      </div>
-
-      {/* Columnas horizontales individuales con precio ($) y porcentaje (%) */}
-      <div className="mt-3.5 space-y-2.5">
-        {rows.map((row) => {
-          const fillWidth = Math.min(100, Math.max(0, Math.abs(row.percent)));
-          return (
-            <div key={row.id} className="space-y-1">
-              <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
-                <span className="inline-flex items-center gap-2 font-bold text-[#18181B]">
-                  <span className={`h-2.5 w-2.5 rounded-full ${row.dotClass}`} />
-                  {row.label}
-                </span>
-                <span className="tabular-nums flex items-center gap-1.5">
-                  <strong className={`font-extrabold ${row.valueClass}`}>
-                    {financialCalculatorService.formatMXN(row.amount)}
-                  </strong>
-                  <span className="rounded-md bg-white px-1.5 py-0.5 text-xs font-bold text-[#52525B] ring-1 ring-[#E4E4E7]">
-                    {row.percent}%
-                  </span>
-                </span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-white ring-1 ring-[#E4E4E7]/80">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${row.barClass}`}
-                  style={{ width: `${fillWidth}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {renderBars(false)}
     </div>
   );
 }
