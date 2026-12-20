@@ -41,9 +41,12 @@ export async function POST(
       );
     }
 
-    if (order.status !== "paid") {
+    const isAllowedLayawayPartial =
+      body.sale_type === "apartado" && order.status === "partially_paid";
+
+    if (order.status !== "paid" && !isAllowedLayawayPartial) {
       return NextResponse.json(
-        { error: "La orden aún no está pagada." },
+        { error: "La orden aún no tiene un pago aprobado." },
         { status: 409 }
       );
     }
@@ -148,11 +151,60 @@ export async function POST(
       };
     });
 
-    const mpRefText = primaryPayment?.external_payment_id
-      ? `MP Point ID: ${primaryPayment.external_payment_id}`
-      : primaryPayment?.authorization_code
+    // Si fue un apartado aprobado parcialmente en Point y el stock aún no se había descontado,
+    // apartar y descontar del inventario ahora mismo de forma segura (sin doble descuento).
+    if (!order.stock_deducted) {
+      const staffLabel = body.staff_name ?? order.staff_name;
+      for (const item of order.items) {
+        if (!item.product_id) continue;
+
+        const { data: prodRow } = await auth.db
+          .from("products")
+          .select("id, name, stock")
+          .eq("id", item.product_id)
+          .maybeSingle();
+
+        if (!prodRow) continue;
+
+        const stockBefore = Number(prodRow.stock);
+        const stockAfter = Math.max(0, stockBefore - item.quantity);
+
+        await auth.db
+          .from("products")
+          .update({ stock: stockAfter })
+          .eq("id", prodRow.id);
+
+        await auth.db.from("inventory_movements").insert({
+          product_id: prodRow.id,
+          order_id: order.id,
+          movement_type: "sale_deduction",
+          quantity_delta: -item.quantity,
+          stock_before: stockBefore,
+          stock_after: stockAfter,
+          reason: `Apartado POS confirmado ${order.folio}`,
+          staff_name: staffLabel,
+        });
+      }
+
+      await auth.db
+        .from("pos_orders")
+        .update({
+          stock_deducted: true,
+          stock_deducted_at: new Date().toISOString(),
+        })
+        .eq("id", order.id);
+    }
+
+    const mpRefParts = [
+      primaryPayment?.external_payment_id
+        ? `MP Point ID: ${primaryPayment.external_payment_id}`
+        : "",
+      primaryPayment?.card_last4 ? `••••${primaryPayment.card_last4}` : "",
+      primaryPayment?.authorization_code
         ? `Auth: ${primaryPayment.authorization_code}`
-        : "";
+        : "",
+    ].filter(Boolean);
+    const mpRefText = mpRefParts.join(" · ");
 
     const combinedNotes = [body.notes?.trim() || order.notes, mpRefText]
       .filter(Boolean)

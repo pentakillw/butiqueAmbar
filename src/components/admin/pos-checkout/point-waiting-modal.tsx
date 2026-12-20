@@ -25,6 +25,7 @@ interface PointWaitingModalProps {
   readonly amountToCharge: number;
   readonly providerMode: "MOCK" | "SANDBOX" | "PRODUCTION";
   readonly staffName: string;
+  readonly allowPartialPayment?: boolean;
   readonly onOrderPaid: (paidOrder: PosOrderWithDetails) => void;
   readonly onCancelledReturnToEdit: (
     updatedOrder: PosOrderWithDetails,
@@ -48,6 +49,7 @@ export function PointWaitingModal({
   amountToCharge,
   providerMode,
   staffName,
+  allowPartialPayment = false,
   onOrderPaid,
   onCancelledReturnToEdit,
   onOrderUpdated,
@@ -98,15 +100,22 @@ export function PointWaitingModal({
 
         onOrderUpdated(data.order);
 
-        if (data.order.status === "paid") {
+        const latestPointPayment = data.order.payments.find(
+          (p) =>
+            p.method === "point_api" &&
+            (!lastIntentId || p.external_intent_id === lastIntentId)
+        );
+        const isPartialApproved =
+          allowPartialPayment &&
+          data.order.status === "partially_paid" &&
+          latestPointPayment?.status === "approved";
+
+        if (data.order.status === "paid" || isPartialApproved) {
           setStatusLabel("¡Pago aprobado en Point Smart 2!");
           onOrderPaid(data.order);
           return;
         }
 
-        const latestPointPayment = data.order.payments.find(
-          (p) => p.method === "point_api"
-        );
         if (latestPointPayment?.status === "rejected") {
           setErrorBanner(
             latestPointPayment.failure_reason ||
@@ -132,7 +141,7 @@ export function PointWaitingModal({
       active = false;
       clearInterval(interval);
     };
-  }, [order.id, onOrderPaid, onOrderUpdated]);
+  }, [order.id, allowPartialPayment, lastIntentId, onOrderPaid, onOrderUpdated]);
 
   // Acción A: Cancelar intento en terminal
   const handleCancelPoint = async () => {
@@ -229,6 +238,7 @@ export function PointWaitingModal({
           legs: [leg],
           staff_name: staffName,
           contingency_reason: "Respaldo de caja desde pantalla de espera Point",
+          allow_partial: allowPartialPayment,
         }),
       });
       const data = await res.json();
@@ -275,7 +285,10 @@ export function PointWaitingModal({
         const orderData = await orderRes.json();
         if (orderData.order) {
           onOrderUpdated(orderData.order);
-          if (orderData.order.status === "paid") {
+          if (
+            orderData.order.status === "paid" ||
+            (allowPartialPayment && orderData.order.status === "partially_paid")
+          ) {
             onOrderPaid(orderData.order);
           }
         }

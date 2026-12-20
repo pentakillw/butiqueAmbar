@@ -37,6 +37,7 @@ import {
   type LiveShiftTotals,
 } from "@/components/admin/pos-cash-close-modal";
 import { PosExpenseModal } from "@/components/admin/pos-expense-modal";
+import { PosLayawaysSection } from "@/components/admin/pos-layaways-section";
 import { PosLinkItemView } from "@/components/admin/pos-link-item-view";
 import { useStaffSession } from "@/components/admin/staff-session-context";
 import {
@@ -99,6 +100,35 @@ function getCartItemUnitPrice(item: PosCartItem): number {
 
 function getCartItemName(item: PosCartItem): string {
   return item.kind === "catalog" ? item.product.name : item.name;
+}
+
+function computeLocalDueDateIso(daysLimit: number): string {
+  const safeDays = Math.max(1, Math.floor(daysLimit || 30));
+  const due = new Date();
+  due.setDate(due.getDate() + safeDays);
+  const year = due.getFullYear();
+  const month = String(due.getMonth() + 1).padStart(2, "0");
+  const day = String(due.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatDueDateFriendly(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  if (
+    year === undefined ||
+    month === undefined ||
+    day === undefined ||
+    !Number.isFinite(year) ||
+    !Number.isFinite(month) ||
+    !Number.isFinite(day)
+  ) {
+    return isoDate;
+  }
+  return new Date(year, month - 1, day).toLocaleDateString("es-MX", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 type PosTab = "vender" | "apartados" | "historial" | "caja";
@@ -178,6 +208,15 @@ export function PosTerminal({
   );
   const [abonoAmount, setAbonoAmount] = useState("");
   const [abonoMethod, setAbonoMethod] = useState<PaymentMethod>("efectivo");
+  const [abonoCashReceived, setAbonoCashReceived] = useState("");
+  const [abonoReference, setAbonoReference] = useState("");
+  const [abonoUsePoint, setAbonoUsePoint] = useState(true);
+  const [abonoError, setAbonoError] = useState<string | null>(null);
+  const [abonoWaitingPointState, setAbonoWaitingPointState] = useState<{
+    order: PosOrderWithDetails;
+    intentId: string | null;
+    amountToCharge: number;
+  } | null>(null);
   const [isSavingAbono, setIsSavingAbono] = useState(false);
 
   // Estado integrado de Mercado Pago Point Smart 2 + Ticket Unificado
@@ -842,9 +881,7 @@ export function PosTerminal({
 
   const handlePointOrderPaid = async (paidOrder: PosOrderWithDetails) => {
     try {
-      const dueDateObj = new Date();
-      dueDateObj.setDate(dueDateObj.getDate() + layawayDaysLimit);
-      const dueDateIso = dueDateObj.toISOString().split("T")[0] ?? null;
+      const dueDateIso = computeLocalDueDateIso(layawayDaysLimit);
 
       // Sincronizar con pos_sales (turno de caja, historial y finanzas) SIN descontar stock dos veces
       await fetch(`/api/pos/orders/${paidOrder.id}/sync-pos-sale`, {
@@ -901,10 +938,18 @@ export function PosTerminal({
     if (cart.length === 0) return;
 
     if (saleType === "apartado") {
-      if (!customerName.trim() || !customerPhone.trim()) {
+      if (customerName.trim().length < 2) {
         setFeedback({
           type: "error",
-          text: "Para apartados es obligatorio nombre y teléfono de la clienta.",
+          text: "Para apartados es obligatorio registrar el nombre completo de la clienta.",
+        });
+        return;
+      }
+      const cleanPhoneDigits = customerPhone.replace(/\D/g, "");
+      if (cleanPhoneDigits.length < 10) {
+        setFeedback({
+          type: "error",
+          text: "Ingresa un teléfono / WhatsApp válido de al menos 10 dígitos para el apartado.",
         });
         return;
       }
@@ -1026,9 +1071,7 @@ export function PosTerminal({
       const supabase = createSupabaseBrowserClient();
       const posRepo = new PosRepository(supabase);
 
-      const dueDateObj = new Date();
-      dueDateObj.setDate(dueDateObj.getDate() + layawayDaysLimit);
-      const dueDateIso = dueDateObj.toISOString().split("T")[0] ?? null;
+      const dueDateIso = computeLocalDueDateIso(layawayDaysLimit);
 
       const hasCustomItems = cart.some((item) => item.kind === "custom");
       let created: PosSale;
@@ -1233,37 +1276,335 @@ export function PosTerminal({
     }
   };
 
+  const openAbonoForm = (sale: PosSaleWithDetails) => {
+    setPaymentSale(sale);
+    setAbonoAmount(String(sale.balance_due));
+    setAbonoMethod("efectivo");
+    setAbonoCashReceived("");
+    setAbonoReference("");
+    setAbonoUsePoint(true);
+    setAbonoError(null);
+    setAbonoWaitingPointState(null);
+  };
+
+  const handleAbonoPointPaid = async (paidOrder: PosOrderWithDetails) => {
+    if (!paymentSale) return;
+    setIsSavingAbono(true);
+    setAbonoError(null);
+    try {
+      const approvedPayment = paidOrder.payments.find(
+        (p) => p.status === "approved"
+      );
+      const resolvedMethod: PaymentMethod =
+        approvedPayment?.method === "cash"
+          ? "efectivo"
+          : approvedPayment?.method === "transfer"
+            ? "transferencia"
+            : "tarjeta";
+
+      const refParts = [
+        approvedPayment?.external_payment_id
+          ? `MP Point ID: ${approvedPayment.external_payment_id}`
+          : "",
+        approvedPayment?.card_last4 ? `••••${approvedPayment.card_last4}` : "",
+        approvedPayment?.authorization_code
+          ? `Auth: ${approvedPayment.authorization_code}`
+          : "",
+        approvedPayment?.transfer_reference
+          ? `Ref: ${approvedPayment.transfer_reference}`
+          : "",
+        abonoReference.trim(),
+      ].filter(Boolean);
+
+      const amount = Math.min(
+        Number(paymentSale.balance_due),
+        financialCalculatorService.roundCurrency(Number(paidOrder.amount_paid))
+      );
+
+      const supabase = createSupabaseBrowserClient();
+      const posRepo = new PosRepository(supabase);
+
+      const updatedSale = await posRepo.addLayawayPayment({
+        saleId: paymentSale.id,
+        shiftId: currentShift.id,
+        staffId: activeStaff?.id ?? null,
+        staffName: activeStaffName,
+        amount,
+        paymentMethod: resolvedMethod,
+        notes:
+          refParts.join(" · ") || "Abono en terminal Point Smart 2",
+      });
+
+      const refreshedSales = await posRepo.findPosSalesWithDetails();
+      setSales(refreshedSales);
+      setAbonoWaitingPointState(null);
+      setPaymentSale(null);
+      setAbonoAmount("");
+      setAbonoReference("");
+      setTicketOrder(paidOrder);
+      setFeedback({
+        type: "success",
+        text:
+          updatedSale.status === "Completada"
+            ? `¡Apartado ${paymentSale.folio} liquidado por completo con Point Smart 2!`
+            : `Abono de ${financialCalculatorService.formatMXN(amount)} registrado al folio ${paymentSale.folio} (Point Smart 2).`,
+      });
+      router.refresh();
+    } catch (error) {
+      setAbonoError(
+        error instanceof Error
+          ? error.message
+          : "El cobro en Point fue aprobado pero ocurrió un error al guardar el abono."
+      );
+    } finally {
+      setIsSavingAbono(false);
+    }
+  };
+
   const handleRegisterAbono = async () => {
     if (!paymentSale) return;
-    const amount = Number(abonoAmount) || 0;
-    if (amount <= 0) return;
+    setAbonoError(null);
+    const maxDue = financialCalculatorService.roundCurrency(
+      Number(paymentSale.balance_due)
+    );
+    const amount = financialCalculatorService.roundCurrency(
+      Number(abonoAmount) || 0
+    );
+
+    if (amount <= 0) {
+      setAbonoError("Ingresa un monto de abono mayor a $0.00.");
+      return;
+    }
+    if (amount > maxDue + 0.009) {
+      setAbonoError(
+        `El abono no puede superar el saldo pendiente (${financialCalculatorService.formatMXN(maxDue)}).`
+      );
+      return;
+    }
+
+    // Flujo Point Smart 2 para abono con tarjeta
+    if (abonoMethod === "tarjeta" && abonoUsePoint) {
+      setIsSavingAbono(true);
+      try {
+        const isFullLiquidation = amount + 0.009 >= maxDue;
+        const createRes = await fetch("/api/pos/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            branch_id: activeBranch?.id ?? null,
+            shift_id: currentShift.id,
+            staff_id: activeStaff?.id ?? null,
+            staff_name: activeStaffName,
+            customer_name: paymentSale.customer_name,
+            customer_phone: paymentSale.customer_phone,
+            payment_mode: "point_api",
+            global_discount: 0,
+            notes: `${isFullLiquidation ? "Liquidación" : "Abono"} de apartado ${paymentSale.folio}`,
+            items: [
+              {
+                product_id: null,
+                quantity: 1,
+                custom_name: `${isFullLiquidation ? "Liquidación" : "Abono"} apartado ${paymentSale.folio}`,
+                custom_unit_price: amount,
+              },
+            ],
+          }),
+        });
+
+        const createData = await createRes.json();
+        if (!createRes.ok || !createData.order) {
+          throw new Error(
+            createData.error || "No se pudo preparar el cobro de abono para Point."
+          );
+        }
+
+        const orderToCharge = createData.order as PosOrderWithDetails;
+        const chargeRes = await fetch(
+          `/api/pos/orders/${orderToCharge.id}/point-charge`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              amount,
+              print_on_terminal: false,
+            }),
+          }
+        );
+
+        const chargeData = await chargeRes.json();
+        if (!chargeRes.ok) {
+          setAbonoWaitingPointState({
+            order: orderToCharge,
+            intentId: null,
+            amountToCharge: amount,
+          });
+          setAbonoError(
+            chargeData.error ||
+              "No se pudo conectar con Point Smart 2. Puedes reintentar o usar contingencia manual."
+          );
+          return;
+        }
+
+        setAbonoWaitingPointState({
+          order: chargeData.order,
+          intentId:
+            chargeData.intent?.intentId ??
+            chargeData.payment?.external_intent_id ??
+            null,
+          amountToCharge: amount,
+        });
+      } catch (error) {
+        setAbonoError(
+          error instanceof Error
+            ? error.message
+            : "Error al enviar abono a Point Smart 2."
+        );
+      } finally {
+        setIsSavingAbono(false);
+      }
+      return;
+    }
 
     setIsSavingAbono(true);
     try {
       const supabase = createSupabaseBrowserClient();
       const posRepo = new PosRepository(supabase);
 
-      await posRepo.addLayawayPayment({
+      const isFullLiquidation = amount + 0.009 >= maxDue;
+      const noteText = abonoReference.trim()
+        ? `${isFullLiquidation ? "Liquidación" : "Abono"} · Ref: ${abonoReference.trim()}`
+        : isFullLiquidation
+          ? "Liquidación final de apartado"
+          : "Abono en punto de venta";
+
+      const updatedSale = await posRepo.addLayawayPayment({
         saleId: paymentSale.id,
         shiftId: currentShift.id,
         staffId: activeStaff?.id ?? null,
         staffName: activeStaffName,
         amount,
         paymentMethod: abonoMethod,
-        notes: "Abono en punto de venta",
+        notes: noteText,
       });
+
+      const abonoCashChange =
+        abonoMethod === "efectivo" && (Number(abonoCashReceived) || 0) > amount
+          ? financialCalculatorService.roundCurrency(
+              (Number(abonoCashReceived) || 0) - amount
+            )
+          : 0;
+
+      const mappedMethod =
+        abonoMethod === "efectivo"
+          ? "cash"
+          : abonoMethod === "transferencia"
+            ? "transfer"
+            : "manual_terminal";
+
+      const nowIso = new Date().toISOString();
+      const abonoTicket: PosOrderWithDetails = {
+        id: `${paymentSale.id}-abono-${Date.now()}`,
+        folio: paymentSale.folio,
+        branch_id: paymentSale.branch_id,
+        shift_id: currentShift.id,
+        staff_id: activeStaff?.id ?? null,
+        staff_name: activeStaffName,
+        customer_name: paymentSale.customer_name,
+        customer_phone: paymentSale.customer_phone,
+        status: "paid",
+        payment_mode: mappedMethod,
+        subtotal: amount,
+        discount_total: 0,
+        total_amount: amount,
+        amount_paid: amount,
+        change_given: abonoCashChange,
+        stock_deducted: true,
+        stock_deducted_at: nowIso,
+        active_point_intent_id: null,
+        active_point_device_id: null,
+        exchange_policy: `Saldo restante tras este abono: ${financialCalculatorService.formatMXN(Number(updatedSale.balance_due))}. ${
+          paymentSale.due_date
+            ? `Fecha límite: ${formatDueDateFriendly(paymentSale.due_date)}.`
+            : ""
+        }`,
+        notes: noteText,
+        paid_at: nowIso,
+        created_at: nowIso,
+        updated_at: nowIso,
+        items: [
+          {
+            id: `${paymentSale.id}-abono-item`,
+            order_id: paymentSale.id,
+            product_id: null,
+            product_sku: paymentSale.folio,
+            product_name: `${isFullLiquidation ? "Liquidación" : "Abono"} de apartado`,
+            product_size: null,
+            product_color: null,
+            quantity: 1,
+            unit_price: amount,
+            unit_cost: 0,
+            discount_amount: 0,
+            line_subtotal: amount,
+            line_total: amount,
+            created_at: nowIso,
+          },
+        ],
+        payments: [
+          {
+            id: `${paymentSale.id}-abono-pay`,
+            order_id: paymentSale.id,
+            method: mappedMethod,
+            channel:
+              mappedMethod === "manual_terminal"
+                ? "manual_contingency"
+                : "pos_app",
+            status: "approved",
+            amount,
+            cash_received:
+              abonoMethod === "efectivo"
+                ? Number(abonoCashReceived) || amount
+                : null,
+            change_given: abonoCashChange,
+            idempotency_key: null,
+            point_device_id: null,
+            external_intent_id: null,
+            external_payment_id: null,
+            external_reference:
+              abonoMethod === "tarjeta" ? abonoReference.trim() || null : null,
+            authorization_code: null,
+            card_last4: null,
+            transfer_reference:
+              abonoMethod === "transferencia"
+                ? abonoReference.trim() || null
+                : null,
+            provider_mode: "MANUAL",
+            failure_reason: null,
+            raw_provider_payload: {},
+            confirmed_at: nowIso,
+            cancelled_at: null,
+            created_at: nowIso,
+            updated_at: nowIso,
+          },
+        ],
+      };
 
       const refreshedSales = await posRepo.findPosSalesWithDetails();
       setSales(refreshedSales);
       setPaymentSale(null);
       setAbonoAmount("");
+      setAbonoCashReceived("");
+      setAbonoReference("");
+      setTicketOrder(abonoTicket);
       setFeedback({
         type: "success",
-        text: `Abono de ${financialCalculatorService.formatMXN(amount)} registrado al folio ${paymentSale.folio}.`,
+        text:
+          updatedSale.status === "Completada"
+            ? `¡Apartado ${paymentSale.folio} liquidado por completo!`
+            : `Abono de ${financialCalculatorService.formatMXN(amount)} registrado al folio ${paymentSale.folio}.`,
       });
       router.refresh();
     } catch (error) {
-      window.alert(
+      setAbonoError(
         error instanceof Error ? error.message : "Error al registrar abono."
       );
     } finally {
@@ -1287,6 +1628,19 @@ export function PosTerminal({
           requestedBy: activeStaffName,
           authorizedBy,
         });
+
+        if (sale.stock_deducted) {
+          setProducts((prev) =>
+            prev.map((p) => {
+              const restoredQty = sale.pos_sale_items
+                .filter((i) => i.product_id === p.id)
+                .reduce((acc, i) => acc + Number(i.quantity), 0);
+              return restoredQty > 0
+                ? { ...p, stock: p.stock + restoredQty }
+                : p;
+            })
+          );
+        }
 
         const refreshedSales = await posRepo.findPosSalesWithDetails();
         setSales(refreshedSales);
@@ -1523,30 +1877,49 @@ export function PosTerminal({
           </div>
 
           {saleType === "apartado" && (
-            <div className="rounded-xl border border-[#FECDD8] bg-[#FFF0F4] p-4">
-              <label className="block text-xs font-bold text-[#E11D62]">
-                Anticipo a cobrar hoy (mínimo{" "}
-                {financialCalculatorService.formatMXN(minimumLayawayDeposit)})
-              </label>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min={minimumLayawayDeposit}
-                max={cartTotal}
-                value={layawayDeposit}
-                onChange={(e) => setLayawayDeposit(e.target.value)}
-                className="tabular-nums mt-1.5 w-full rounded-xl border border-[#FECDD8] bg-white px-3.5 py-3 text-base font-extrabold text-[#18181B] focus:border-[#E11D62] focus:outline-none sm:py-2.5"
-              />
-              <p className="mt-1.5 text-xs text-[#52525B]">
-                Restará por pagar:{" "}
-                <strong className="tabular-nums">
-                  {financialCalculatorService.formatMXN(
-                    Math.max(0, cartTotal - (Number(layawayDeposit) || 0))
-                  )}
-                </strong>{" "}
-                (plazo de {layawayDaysLimit} días).
-              </p>
+            <div className="space-y-3 rounded-xl border border-[#FECDD8] bg-[#FFF0F4] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-extrabold text-[#E11D62]">
+                  Política de apartado{" "}
+                  {activeBranch ? `(${activeBranch.name})` : ""}
+                </span>
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#18181B] ring-1 ring-[#FECDD8]">
+                  Plazo: {layawayDaysLimit}{" "}
+                  {layawayDaysLimit === 1 ? "día" : "días"} · Límite:{" "}
+                  {formatDueDateFriendly(computeLocalDueDateIso(layawayDaysLimit))}
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#E11D62]">
+                  Anticipo a cobrar hoy (mínimo {defaultLayawayPercent}%:{" "}
+                  {financialCalculatorService.formatMXN(minimumLayawayDeposit)})
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min={minimumLayawayDeposit}
+                  max={cartTotal}
+                  value={layawayDeposit}
+                  onChange={(e) => setLayawayDeposit(e.target.value)}
+                  className="tabular-nums mt-1.5 w-full rounded-xl border border-[#FECDD8] bg-white px-3.5 py-3 text-base font-extrabold text-[#18181B] focus:border-[#E11D62] focus:outline-none sm:py-2.5"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B]">
+                <span>
+                  Restará por pagar:{" "}
+                  <strong className="tabular-nums text-[#18181B]">
+                    {financialCalculatorService.formatMXN(
+                      Math.max(0, cartTotal - (Number(layawayDeposit) || 0))
+                    )}
+                  </strong>
+                </span>
+                <span className="text-[11px] font-semibold text-emerald-700">
+                  ✓ Stock apartado y descontado al confirmar
+                </span>
+              </div>
             </div>
           )}
 
@@ -1692,6 +2065,7 @@ export function PosTerminal({
             amountToCharge={waitingPointState.amountToCharge}
             providerMode={paymentRuntimeMode}
             staffName={activeStaffName}
+            allowPartialPayment={saleType === "apartado"}
             onOrderPaid={handlePointOrderPaid}
             onOrderUpdated={(updated) => {
               setPendingPointOrder(updated);
@@ -1716,12 +2090,35 @@ export function PosTerminal({
   }
 
   if (paymentSale) {
+    const balanceDue = financialCalculatorService.roundCurrency(
+      Number(paymentSale.balance_due)
+    );
+    const parsedAbono = financialCalculatorService.roundCurrency(
+      Number(abonoAmount) || 0
+    );
+    const halfBalance = financialCalculatorService.roundCurrency(
+      balanceDue / 2
+    );
+    const abonoChange =
+      abonoMethod === "efectivo" && (Number(abonoCashReceived) || 0) > 0
+        ? Math.max(
+            0,
+            financialCalculatorService.roundCurrency(
+              (Number(abonoCashReceived) || 0) - parsedAbono
+            )
+          )
+        : 0;
+
     return (
-      <div className="mx-auto max-w-xl space-y-5">
+      <div className="mx-auto max-w-2xl space-y-5">
         <div className="flex flex-col gap-3">
           <button
             type="button"
-            onClick={() => setPaymentSale(null)}
+            onClick={() => {
+              setPaymentSale(null);
+              setAbonoWaitingPointState(null);
+              setAbonoError(null);
+            }}
             className="inline-flex w-fit items-center gap-2 rounded-full border border-[#E4E4E7] bg-white px-4 py-2 text-xs font-bold text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -1733,39 +2130,115 @@ export function PosTerminal({
               Seguimiento de Apartado
             </p>
             <h1 className="text-fluid-title mt-1 font-extrabold text-[#18181B]">
-              Abonar a {paymentSale.folio}
+              Cobrar abono a {paymentSale.folio}
             </h1>
             <p className="mt-1 text-xs text-[#52525B]">
-              Saldo restante:{" "}
+              Clienta: <strong className="text-[#18181B]">{paymentSale.customer_name}</strong>{" "}
+              ({paymentSale.customer_phone || "Sin teléfono"}) · Saldo restante:{" "}
               <strong className="tabular-nums text-[#E11D62]">
-                {financialCalculatorService.formatMXN(
-                  Number(paymentSale.balance_due)
-                )}
+                {financialCalculatorService.formatMXN(balanceDue)}
               </strong>
+              {paymentSale.due_date && (
+                <>
+                  {" "}
+                  · Límite:{" "}
+                  <strong className="text-[#18181B]">
+                    {formatDueDateFriendly(paymentSale.due_date)}
+                  </strong>
+                </>
+              )}
             </p>
           </div>
         </div>
 
+        {/* Artículos asociados al apartado */}
+        {paymentSale.pos_sale_items.length > 0 && (
+          <div className="rounded-2xl border border-[#E4E4E7] bg-[#F8F9FA] p-4">
+            <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-[#52525B]">
+              Artículos apartados ({paymentSale.pos_sale_items.length})
+            </p>
+            <ul className="space-y-1.5 text-xs">
+              {paymentSale.pos_sale_items.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2"
+                >
+                  <span className="font-bold text-[#18181B]">
+                    {item.quantity}x {item.product_name}{" "}
+                    <span className="font-normal text-[#52525B]">
+                      [{item.product_sku}]
+                    </span>
+                  </span>
+                  <span className="tabular-nums font-extrabold text-[#18181B]">
+                    {financialCalculatorService.formatMXN(
+                      Number(item.line_subtotal)
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {abonoError && (
+          <div className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{abonoError}</span>
+          </div>
+        )}
+
         <div className="space-y-5 rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-6">
           <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
-              Monto del abono ($)
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="abono-amount-input"
+                className="block text-xs font-extrabold uppercase tracking-wider text-[#52525B]"
+              >
+                Monto del abono ($)
+              </label>
+              <div className="flex gap-1.5">
+                {balanceDue > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setAbonoAmount(String(halfBalance))}
+                    className="rounded-lg border border-[#E4E4E7] bg-[#F8F9FA] px-2.5 py-1 text-[11px] font-bold text-[#52525B] hover:border-[#E11D62] hover:text-[#E11D62]"
+                  >
+                    50% ({financialCalculatorService.formatMXN(halfBalance)})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAbonoAmount(String(balanceDue))}
+                  className="rounded-lg border border-[#FECDD8] bg-[#FFF0F4] px-2.5 py-1 text-[11px] font-extrabold text-[#E11D62] hover:bg-[#E11D62] hover:text-white"
+                >
+                  Liquidar todo ({financialCalculatorService.formatMXN(balanceDue)})
+                </button>
+              </div>
+            </div>
             <input
+              id="abono-amount-input"
               type="number"
               inputMode="decimal"
               step="0.01"
-              min="1"
-              max={paymentSale.balance_due}
+              min="0.01"
+              max={balanceDue}
               value={abonoAmount}
               onChange={(e) => setAbonoAmount(e.target.value)}
-              className="tabular-nums mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-center text-2xl font-extrabold text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
+              className="tabular-nums mt-2 w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-3 text-center text-2xl font-extrabold text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
             />
+            <p className="mt-1.5 text-center text-xs text-[#52525B]">
+              Saldo después de este abono:{" "}
+              <strong className="tabular-nums text-[#18181B]">
+                {financialCalculatorService.formatMXN(
+                  Math.max(0, balanceDue - parsedAbono)
+                )}
+              </strong>
+            </p>
           </div>
 
           <div>
             <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#52525B]">
-              Método de pago
+              Método de pago del abono
             </p>
             <div className="grid grid-cols-3 gap-2">
               {PAYMENT_METHODS.map((pm) => (
@@ -1773,17 +2246,103 @@ export function PosTerminal({
                   key={pm.value}
                   type="button"
                   onClick={() => setAbonoMethod(pm.value)}
-                  className={`rounded-xl border py-3 text-xs font-bold transition-all ${
+                  className={`flex flex-col items-center rounded-xl border py-3 text-xs font-bold transition-all ${
                     abonoMethod === pm.value
                       ? "border-[#18181B] bg-[#18181B] text-white"
                       : "border-[#E4E4E7] bg-white text-[#52525B]"
                   }`}
                 >
-                  {pm.label}
+                  <CreditCard className="mb-1 h-4 w-4" />
+                  <span>{pm.label}</span>
                 </button>
               ))}
             </div>
           </div>
+
+          {abonoMethod === "tarjeta" && (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    pointStatus === "online"
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-amber-100 text-amber-700"
+                  }`}
+                >
+                  <Smartphone className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-xs font-extrabold text-[#18181B]">
+                    Terminal Point Smart 2
+                  </p>
+                  <p className="text-[11px] text-[#52525B]">
+                    {abonoUsePoint
+                      ? "Se enviará este abono directo a tu terminal Point Smart 2."
+                      : "Registro manual sin enviar señal a la terminal."}
+                  </p>
+                </div>
+              </div>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 self-start rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-bold text-[#18181B] sm:self-center">
+                <input
+                  type="checkbox"
+                  checked={abonoUsePoint}
+                  onChange={(e) => setAbonoUsePoint(e.target.checked)}
+                  className="h-4 w-4 accent-[#E11D62]"
+                />
+                <span>Cobrar en Point</span>
+              </label>
+            </div>
+          )}
+
+          {abonoMethod === "efectivo" && (
+            <div className="grid grid-cols-1 gap-3 rounded-xl bg-[#F8F9FA] p-4 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-bold text-[#52525B]">
+                  Recibido en efectivo ($)
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  value={abonoCashReceived}
+                  onChange={(e) => setAbonoCashReceived(e.target.value)}
+                  placeholder={String(parsedAbono || balanceDue)}
+                  className="tabular-nums mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 text-base font-bold text-[#18181B] focus:border-[#E11D62] focus:outline-none sm:text-sm"
+                />
+              </div>
+              <div className="flex flex-col justify-center sm:text-right">
+                <span className="text-xs font-bold text-[#52525B]">
+                  Cambio a entregar
+                </span>
+                <span className="tabular-nums text-2xl font-extrabold text-emerald-600">
+                  {financialCalculatorService.formatMXN(abonoChange)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {(abonoMethod === "transferencia" ||
+            (abonoMethod === "tarjeta" && !abonoUsePoint)) && (
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#52525B]">
+                {abonoMethod === "transferencia"
+                  ? "Folio / Referencia de transferencia (opcional)"
+                  : "Referencia / Autorización de terminal (opcional)"}
+              </label>
+              <input
+                type="text"
+                value={abonoReference}
+                onChange={(e) => setAbonoReference(e.target.value)}
+                placeholder={
+                  abonoMethod === "transferencia"
+                    ? "Ej. SPEI-482910"
+                    : "Ej. Auth 123456"
+                }
+                className="w-full rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-2.5 text-sm text-[#18181B] focus:border-[#E11D62] focus:bg-white focus:outline-none"
+              />
+            </div>
+          )}
 
           <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4E4E7] pt-4 sm:flex-row sm:justify-end">
             <Button
@@ -1791,7 +2350,11 @@ export function PosTerminal({
               variant="outline"
               size="lg"
               className="w-full sm:w-auto"
-              onClick={() => setPaymentSale(null)}
+              onClick={() => {
+                setPaymentSale(null);
+                setAbonoWaitingPointState(null);
+                setAbonoError(null);
+              }}
             >
               Cancelar
             </Button>
@@ -1801,10 +2364,37 @@ export function PosTerminal({
               isLoading={isSavingAbono}
               onClick={handleRegisterAbono}
             >
-              Guardar abono
+              {abonoMethod === "tarjeta" && abonoUsePoint
+                ? "Enviar abono a Point Smart 2"
+                : parsedAbono + 0.009 >= balanceDue
+                  ? "Liquidar apartado"
+                  : "Guardar abono"}
             </Button>
           </div>
         </div>
+
+        {abonoWaitingPointState && (
+          <PointWaitingModal
+            order={abonoWaitingPointState.order}
+            intentId={abonoWaitingPointState.intentId}
+            amountToCharge={abonoWaitingPointState.amountToCharge}
+            providerMode={paymentRuntimeMode}
+            staffName={activeStaffName}
+            onOrderPaid={handleAbonoPointPaid}
+            onOrderUpdated={(updated) => {
+              setAbonoWaitingPointState((prev) =>
+                prev ? { ...prev, order: updated } : null
+              );
+            }}
+            onCancelledReturnToEdit={(_updated, warning) => {
+              setAbonoWaitingPointState(null);
+              setAbonoError(
+                warning ||
+                  "Cobro cancelado en Point Smart 2. Puedes elegir otro método de pago."
+              );
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -2350,113 +2940,15 @@ export function PosTerminal({
       {/* TAB 2: APARTADOS                                                    */}
       {/* =================================================================== */}
       {activeTab === "apartados" && (
-        <div className="space-y-3">
-          {activeLayaways.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-white p-10 text-center text-sm text-[#52525B]">
-              <ReceiptText className="mx-auto mb-2 h-7 w-7 text-zinc-400" />
-              <p className="font-bold text-[#18181B]">
-                Sin apartados pendientes
-              </p>
-              <p className="mt-1 text-xs">
-                Para crear un apartado, elige productos en{" "}
-                <strong>Vender</strong> y selecciona <strong>Apartado</strong>{" "}
-                al cobrar.
-              </p>
-            </div>
-          ) : (
-            activeLayaways.map((sale) => {
-              const total = Number(sale.total_amount) || 1;
-              const paid = Number(sale.amount_paid) || 0;
-              const percentPaid = Math.min(
-                100,
-                Math.round((paid / total) * 100)
-              );
-
-              return (
-                <div
-                  key={sale.id}
-                  className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-5"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-base font-extrabold text-[#18181B] sm:text-lg">
-                          {sale.folio}
-                        </span>
-                        <Badge variant="warning">Apartado</Badge>
-                      </div>
-                      <p className="mt-1 text-sm font-bold text-[#18181B]">
-                        {sale.customer_name} ·{" "}
-                        <span className="font-normal text-[#52525B]">
-                          {sale.customer_phone || "Sin teléfono"}
-                        </span>
-                      </p>
-                      {sale.due_date && (
-                        <p className="mt-0.5 text-xs text-[#52525B]">
-                          Fecha límite: <strong>{sale.due_date}</strong>
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="text-right">
-                      <p className="text-[11px] font-semibold text-[#52525B]">
-                        Falta por pagar
-                      </p>
-                      <p className="tabular-nums text-xl font-extrabold text-[#E11D62]">
-                        {financialCalculatorService.formatMXN(
-                          Number(sale.balance_due)
-                        )}
-                      </p>
-                      <p className="tabular-nums text-[11px] text-emerald-700">
-                        Abonado: {financialCalculatorService.formatMXN(paid)} de{" "}
-                        {financialCalculatorService.formatMXN(total)}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Barra visual de avance del apartado */}
-                  <div className="mt-3">
-                    <div className="mb-1 flex justify-between text-[10px] font-bold text-[#52525B]">
-                      <span>Avance de pago</span>
-                      <span className="tabular-nums text-emerald-700">
-                        {percentPaid}%
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#F4F4F5]">
-                      <div
-                        className="h-full rounded-full bg-emerald-500 transition-all"
-                        style={{ width: `${percentPaid}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap gap-2 border-t border-[#F4F4F5] pt-3.5">
-                    <Button
-                      size="sm"
-                      className="flex-1 sm:flex-none"
-                      onClick={() => {
-                        setPaymentSale(sale);
-                        setAbonoAmount(String(sale.balance_due));
-                      }}
-                    >
-                      <Wallet className="h-3.5 w-3.5" />
-                      <span>Cobrar abono</span>
-                    </Button>
-
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleRequestCancelSale(sale)}
-                    >
-                      <Ban className="h-3.5 w-3.5 text-red-600" />
-                      <span>Cancelar (PIN)</span>
-                    </Button>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+        <PosLayawaysSection
+          sales={sales}
+          activeBranch={activeBranch}
+          defaultLayawayPercent={defaultLayawayPercent}
+          layawayDaysLimit={layawayDaysLimit}
+          onCollectAbono={openAbonoForm}
+          onCancelLayaway={handleRequestCancelSale}
+          onLinkItem={(sale, item) => setLinkingTarget({ sale, item })}
+        />
       )}
 
       {/* =================================================================== */}

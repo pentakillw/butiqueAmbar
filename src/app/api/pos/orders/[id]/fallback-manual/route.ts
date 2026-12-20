@@ -8,6 +8,7 @@ interface FallbackManualBody {
   readonly legs: readonly ManualPaymentLegInput[];
   readonly staff_name?: string;
   readonly contingency_reason?: string;
+  readonly allow_partial?: boolean;
 }
 
 /**
@@ -130,7 +131,9 @@ export async function POST(
     });
 
     const totalCovered = Math.round((previouslyApproved + newLegsSum) * 100) / 100;
-    if (totalCovered + 0.009 < Number(order.total_amount)) {
+    const isFullyPaid = totalCovered + 0.009 >= Number(order.total_amount);
+
+    if (!isFullyPaid && !body.allow_partial) {
       return NextResponse.json(
         {
           error: `El monto cubierto ($${totalCovered.toFixed(2)}) es menor al total de la orden ($${Number(order.total_amount).toFixed(2)}).`,
@@ -161,16 +164,29 @@ export async function POST(
         ? "mixed"
         : (body.legs[0]?.method ?? "manual_terminal");
 
-    const { error: rpcErr } = await auth.db.rpc("finalize_pos_order_paid_atomic", {
-      p_order_id: order.id,
-      p_payment_mode: finalPaymentMode,
-      p_amount_paid: totalCovered,
-      p_change_given: Math.round(totalChangeGiven * 100) / 100,
-      p_staff_name: body.staff_name ?? order.staff_name,
-    });
+    if (isFullyPaid) {
+      const { error: rpcErr } = await auth.db.rpc("finalize_pos_order_paid_atomic", {
+        p_order_id: order.id,
+        p_payment_mode: finalPaymentMode,
+        p_amount_paid: totalCovered,
+        p_change_given: Math.round(totalChangeGiven * 100) / 100,
+        p_staff_name: body.staff_name ?? order.staff_name,
+      });
 
-    if (rpcErr) {
-      return NextResponse.json({ error: rpcErr.message }, { status: 400 });
+      if (rpcErr) {
+        return NextResponse.json({ error: rpcErr.message }, { status: 400 });
+      }
+    } else {
+      await auth.db
+        .from("pos_orders")
+        .update({
+          status: "partially_paid",
+          payment_mode: finalPaymentMode,
+          amount_paid: totalCovered,
+          change_given: Math.round(totalChangeGiven * 100) / 100,
+          active_point_intent_id: null,
+        })
+        .eq("id", order.id);
     }
 
     const updatedOrder = await getPosOrderWithDetails(auth.db, order.id);
