@@ -1,12 +1,15 @@
 "use client";
 
 import {
+  ArrowDownCircle,
   BarChart3,
   Heart,
   LayoutDashboard,
+  Lock,
   Megaphone,
   Menu,
   Package,
+  PackagePlus,
   ReceiptText,
   ShoppingBag,
   Store,
@@ -218,9 +221,50 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
         </div>
       </div>
 
-      {/* Menú móvil desplegable */}
+      {/* Menú móvil desplegable con accesos rápidos limpios (sin botón flotante estorboso) */}
       {mobileOpen && (
-        <div className="max-h-[75dvh] overflow-y-auto border-b border-zinc-800 bg-[#18181B] lg:hidden">
+        <div className="max-h-[78dvh] overflow-y-auto border-b border-zinc-800 bg-[#18181B] lg:hidden">
+          <div className="border-b border-zinc-800 px-4 py-3.5">
+            <p className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-zinc-400">
+              Accesos rápidos
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                href="/admin/pos?tab=vender"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-2 rounded-xl bg-[#E11D62] px-3 py-2.5 text-xs font-extrabold text-white"
+              >
+                <Store className="h-4 w-4 shrink-0" />
+                <span>Nueva venta</span>
+              </Link>
+              {hasPermission("can_manage_inventory") && (
+                <Link
+                  href="/admin/inventario?action=nuevo"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-white"
+                >
+                  <PackagePlus className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
+                  <span>Nuevo artículo</span>
+                </Link>
+              )}
+              <Link
+                href="/admin/pos?tab=caja&action=gasto"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-white"
+              >
+                <ArrowDownCircle className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
+                <span>Registrar gasto</span>
+              </Link>
+              <Link
+                href="/admin/pos?tab=caja&action=corte"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-white"
+              >
+                <Lock className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
+                <span>Corte de caja</span>
+              </Link>
+            </div>
+          </div>
           {renderSections(true)}
         </div>
       )}
@@ -244,10 +288,10 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
         {renderSections()}
       </aside>
 
-      {/* Barra inferior táctil fija para Android / iOS */}
+      {/* Barra inferior táctil fija para Android / iOS (limpia y sin elementos encima) */}
       <nav
         aria-label="Accesos rápidos móvil"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-zinc-800 bg-[#18181B] pb-[env(safe-area-inset-bottom)] text-zinc-400 lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-zinc-800 bg-[#18181B]/95 pb-[calc(0.45rem+env(safe-area-inset-bottom))] pt-1.5 text-zinc-300 backdrop-blur-md lg:hidden"
       >
         {mobileBottomItems.map((item) => {
           const Icon = item.icon;
@@ -260,12 +304,12 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-bold transition-colors ${
-                isActive ? "text-[#FF2E5B]" : "text-zinc-400 hover:text-white"
+              className={`flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-bold transition-colors ${
+                isActive ? "text-[#FF2E5B]" : "text-zinc-300 hover:text-white"
               }`}
             >
-              <Icon className="h-4 w-4" />
-              <span>{item.shortLabel}</span>
+              <Icon className="h-5 w-5" />
+              <span className="truncate">{item.shortLabel}</span>
             </Link>
           );
         })}
@@ -273,9 +317,15 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
         <button
           type="button"
           onClick={() => setMobileOpen((prev) => !prev)}
-          className="flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-bold text-zinc-400 hover:text-white"
+          className={`flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-bold transition-colors ${
+            mobileOpen ? "text-[#FF2E5B]" : "text-zinc-300 hover:text-white"
+          }`}
         >
-          <Menu className="h-4 w-4" />
+          {mobileOpen ? (
+            <X className="h-5 w-5" />
+          ) : (
+            <Menu className="h-5 w-5" />
+          )}
           <span>Más</span>
         </button>
       </nav>

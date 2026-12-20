@@ -2400,21 +2400,20 @@ export function PosTerminal({
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* BARRA DE ESTADO DE CAJA EN VIVO + BOTÓN DE CORTE SIEMPRE VISIBLE */}
-      <div className="rounded-2xl border border-[#E4E4E7] bg-white p-3.5 shadow-xs sm:p-4">
+    <div className="space-y-4">
+      {/* BARRA SUPERIOR LIMPIA Y MINIMALISTA */}
+      <div className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-200">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                <span>Caja abierta</span>
-              </span>
+            <div className="flex items-center justify-between gap-2 sm:justify-start">
+              <h1 className="text-xl font-extrabold tracking-tight text-[#18181B] sm:text-2xl">
+                Punto de Venta
+              </h1>
               <button
                 type="button"
                 onClick={() => setIsPointHealthOpen(true)}
                 title="Ver estado de terminal Mercado Pago Point Smart 2"
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold ring-1 transition-all active:scale-95 ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ring-1 transition-all active:scale-95 ${
                   pointStatus === "online"
                     ? "bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100"
                     : pointStatus === "checking"
@@ -2431,35 +2430,37 @@ export function PosTerminal({
                         : "bg-amber-500"
                   }`}
                 />
-                <Smartphone className="h-3 w-3" />
+                <Smartphone className="h-3.5 w-3.5" />
                 <span>
                   {pointStatus === "online"
-                    ? "Point Smart 2: Lista"
+                    ? "Point lista"
                     : pointStatus === "checking"
                       ? "Point..."
-                      : "Point: Revisar"}
+                      : "Point"}
                 </span>
               </button>
-              <span className="truncate text-xs font-semibold text-[#52525B]">
-                {currentShift.staff_name}
+            </div>
+
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#52525B] sm:text-sm">
+              <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                Caja abierta
               </span>
-              <span className="tabular-nums rounded-full bg-[#FFF0F4] px-2.5 py-0.5 text-[11px] font-extrabold text-[#E11D62]">
+              <span aria-hidden="true" className="text-zinc-300">•</span>
+              <span className="tabular-nums font-extrabold text-[#E11D62]">
                 En caja:{" "}
                 {financialCalculatorService.formatMXN(
                   liveShiftTotals.expectedCash
                 )}
               </span>
             </div>
-            <h1 className="text-fluid-title mt-1.5 font-extrabold text-[#18181B]">
-              Punto de Venta y Caja
-            </h1>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setIsExpenseModalOpen(true)}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3 py-2.5 text-xs font-bold text-[#18181B] transition-colors hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62] active:scale-95 sm:flex-none"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3.5 py-2.5 text-sm font-bold text-[#18181B] transition-colors hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62] active:scale-95 sm:flex-none"
             >
               <ArrowDownCircle className="h-4 w-4 text-[#E11D62]" />
               <span>Gasto</span>
@@ -2468,10 +2469,10 @@ export function PosTerminal({
             <button
               type="button"
               onClick={() => setIsCloseShiftModalOpen(true)}
-              className="flex flex-[1.3] items-center justify-center gap-1.5 rounded-xl bg-[#18181B] px-3.5 py-2.5 text-xs font-extrabold text-white shadow-sm transition-all hover:bg-[#E11D62] active:scale-95 sm:flex-none"
+              className="flex flex-[1.3] items-center justify-center gap-1.5 rounded-xl bg-[#18181B] px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition-all hover:bg-[#E11D62] active:scale-95 sm:flex-none"
             >
-              <Lock className="h-3.5 w-3.5 text-[#FF6B8B]" />
-              <span>Corte / Cerrar Caja</span>
+              <Lock className="h-4 w-4 text-[#FF6B8B]" />
+              <span>Corte de Caja</span>
             </button>
           </div>
         </div>
@@ -2530,13 +2531,13 @@ export function PosTerminal({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-extrabold transition-all sm:flex-row sm:gap-1.5 sm:py-2.5 sm:text-xs ${
+              className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 text-xs font-extrabold transition-all sm:flex-row sm:gap-2 sm:py-3 sm:text-sm ${
                 isActive
                   ? "bg-[#E11D62] text-white shadow-sm shadow-[#E11D62]/25"
                   : "text-[#52525B] hover:bg-[#F8F9FA] hover:text-[#18181B]"
               }`}
             >
-              <Icon className="h-4 w-4 shrink-0" />
+              <Icon className="h-5 w-5 shrink-0" />
               <span className="truncate">{tab.label}</span>
             </button>
           );
@@ -2548,30 +2549,33 @@ export function PosTerminal({
       {/* =================================================================== */}
       {activeTab === "vender" && (
         <div className="space-y-3.5">
-          <div className="flex flex-col gap-2.5 sm:flex-row">
+          <div className="flex items-center gap-2">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar prenda, joya, perfume o SKU..."
-                className="w-full rounded-xl border border-[#E4E4E7] bg-white py-2.5 pl-10 pr-4 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
+                placeholder="Buscar producto o SKU..."
+                className="w-full rounded-xl border border-[#E4E4E7] bg-white py-2.5 pl-10 pr-3 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
               />
             </div>
 
             <button
               type="button"
               onClick={() => setIsQuickChargeOpen((prev) => !prev)}
-              className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-extrabold transition-all active:scale-95 ${
+              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-extrabold transition-all active:scale-95 ${
                 isQuickChargeOpen
                   ? "border-[#E11D62] bg-[#FFF0F4] text-[#E11D62]"
-                  : "border-[#18181B] bg-[#18181B] text-white hover:bg-[#E11D62] hover:border-[#E11D62]"
+                  : "border-[#18181B] bg-[#18181B] text-white hover:border-[#E11D62] hover:bg-[#E11D62]"
               }`}
             >
               <Calculator className="h-4 w-4 shrink-0" />
-              <span>
-                {isQuickChargeOpen ? "Ocultar cobro rápido" : "Cobro rápido ($)"}
+              <span className="sm:hidden">
+                {isQuickChargeOpen ? "Cerrar" : "Monto $"}
+              </span>
+              <span className="hidden sm:inline">
+                {isQuickChargeOpen ? "Ocultar monto" : "Cobro rápido ($)"}
               </span>
             </button>
           </div>
@@ -2834,17 +2838,17 @@ export function PosTerminal({
                         </span>
                       )}
                     </div>
-                    <p className="mt-2 line-clamp-2 text-xs font-bold leading-snug text-[#18181B]">
+                    <p className="mt-2.5 line-clamp-2 text-sm font-bold leading-snug text-[#18181B]">
                       {product.name}
                     </p>
                     <div className="mt-auto flex items-center justify-between pt-2">
-                      <span className="tabular-nums text-sm font-extrabold text-[#E11D62]">
+                      <span className="tabular-nums text-base font-extrabold text-[#E11D62]">
                         {financialCalculatorService.formatMXN(
                           Number(product.sale_price)
                         )}
                       </span>
                       <span
-                        className={`text-[10px] font-bold ${
+                        className={`text-xs font-bold ${
                           product.stock <= 3 ? "text-amber-600" : "text-zinc-500"
                         }`}
                       >
@@ -2908,18 +2912,18 @@ export function PosTerminal({
           )}
 
           {cartCount > 0 && (
-            <div className="sticky bottom-20 z-20 lg:bottom-4">
+            <div className="fixed inset-x-3 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] z-30 lg:sticky lg:inset-x-auto lg:bottom-4">
               <button
                 type="button"
                 onClick={handleOpenCheckout}
                 className="flex w-full items-center justify-between rounded-2xl bg-[#18181B] px-4 py-3.5 text-white shadow-2xl ring-2 ring-[#E11D62] transition-transform active:scale-[0.99] sm:px-5 sm:py-4"
               >
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E11D62]">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E11D62]">
                     <ShoppingBag className="h-5 w-5" />
                   </span>
                   <div className="text-left">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-300">
                       {cartCount} {cartCount === 1 ? "artículo" : "artículos"}
                     </p>
                     <p className="tabular-nums text-xl font-extrabold">
@@ -2927,8 +2931,8 @@ export function PosTerminal({
                     </p>
                   </div>
                 </div>
-                <span className="rounded-xl bg-[#FF2E5B] px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-white">
-                  Cobrar ahora
+                <span className="rounded-xl bg-[#FF2E5B] px-4 py-2.5 text-sm font-extrabold text-white">
+                  Cobrar
                 </span>
               </button>
             </div>

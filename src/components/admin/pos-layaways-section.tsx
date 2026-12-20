@@ -5,6 +5,8 @@ import {
   Ban,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   Link2,
   MessageCircle,
@@ -118,6 +120,14 @@ export function PosLayawaysSection({
 }: PosLayawaysSectionProps) {
   const [filter, setFilter] = useState<LayawayFilter>("activos");
   const [search, setSearch] = useState("");
+  const [expandedSaleIds, setExpandedSaleIds] = useState<Record<string, boolean>>({});
+
+  const toggleDetails = (saleId: string) => {
+    setExpandedSaleIds((prev) => ({
+      ...prev,
+      [saleId]: !prev[saleId],
+    }));
+  };
 
   const allLayaways = useMemo(
     () =>
@@ -192,88 +202,70 @@ export function PosLayawaysSection({
 
   return (
     <section aria-label="Gestión de apartados" className="space-y-4">
-      {/* Encabezado de reglas de sucursal + KPIs */}
+      {/* Resumen limpio y legible */}
       <div className="rounded-2xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:p-5">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-extrabold text-[#18181B]">
-              Zona de Apartados
-            </h2>
-            <p className="mt-0.5 text-xs text-[#52525B]">
-              Regla activa{" "}
-              {activeBranch ? (
-                <>
-                  en <strong className="text-[#18181B]">{activeBranch.name}</strong>
-                </>
-              ) : (
-                "predeterminada"
-              )}
-              : anticipo mínimo{" "}
+            <h2 className="text-lg font-extrabold text-[#18181B]">Apartados</h2>
+            <p className="mt-0.5 text-sm text-[#52525B]">
+              {activeBranch ? `${activeBranch.name} · ` : ""}
               <strong className="text-[#E11D62]">
-                {defaultLayawayPercent}%
+                {defaultLayawayPercent}% mín.
               </strong>{" "}
-              · plazo de{" "}
+              ·{" "}
               <strong className="text-[#18181B]">
                 {layawayDaysLimit} {layawayDaysLimit === 1 ? "día" : "días"}
               </strong>
-              . Los artículos se apartan y descuentan de inventario al crear el
-              apartado.
             </p>
           </div>
 
           <Link
             href="/admin/equipo"
-            className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3 py-2 text-xs font-bold text-[#18181B] transition-colors hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] px-3 py-2 text-xs font-bold text-[#18181B] transition-colors hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62]"
           >
-            <Settings2 className="h-3.5 w-3.5" />
-            <span>Configurar días / %</span>
+            <Settings2 className="h-4 w-4" />
+            <span>Reglas</span>
           </Link>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-          <div className="rounded-xl bg-[#F8F9FA] p-3">
-            <p className="text-[11px] font-bold text-[#52525B]">
-              Apartados activos
-            </p>
-            <p className="tabular-nums mt-1 text-xl font-extrabold text-[#18181B]">
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl bg-[#F8F9FA] p-3.5">
+            <p className="text-xs font-bold text-[#52525B]">Activos</p>
+            <p className="tabular-nums mt-1 text-2xl font-extrabold text-[#18181B]">
               {kpis.activeCount}
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#FECDD8] bg-[#FFF0F4]/70 p-3">
-            <p className="text-[11px] font-bold text-[#E11D62]">
-              Saldo por cobrar
-            </p>
-            <p className="tabular-nums mt-1 text-xl font-extrabold text-[#E11D62]">
+          <div className="rounded-xl border border-[#FECDD8] bg-[#FFF0F4]/70 p-3.5">
+            <p className="text-xs font-bold text-[#E11D62]">Por cobrar</p>
+            <p className="tabular-nums mt-1 text-2xl font-extrabold text-[#E11D62]">
               {financialCalculatorService.formatMXN(kpis.totalBalanceDue)}
             </p>
           </div>
 
-          <div className="rounded-xl bg-emerald-50/70 p-3">
-            <p className="text-[11px] font-bold text-emerald-700">
-              Total abonado
-            </p>
-            <p className="tabular-nums mt-1 text-xl font-extrabold text-emerald-700">
+          <div className="rounded-xl bg-emerald-50/70 p-3.5">
+            <p className="text-xs font-bold text-emerald-700">Abonado</p>
+            <p className="tabular-nums mt-1 text-2xl font-extrabold text-emerald-700">
               {financialCalculatorService.formatMXN(kpis.totalPaidActive)}
             </p>
           </div>
 
           <div
-            className={`rounded-xl p-3 ${
+            className={`rounded-xl p-3.5 ${
               kpis.urgentCount > 0
                 ? "border border-amber-200 bg-amber-50/80"
                 : "bg-[#F8F9FA]"
             }`}
           >
             <p
-              className={`text-[11px] font-bold ${
+              className={`text-xs font-bold ${
                 kpis.urgentCount > 0 ? "text-amber-800" : "text-[#52525B]"
               }`}
             >
-              Por vencer / Vencidos
+              Por vencer
             </p>
             <p
-              className={`tabular-nums mt-1 text-xl font-extrabold ${
+              className={`tabular-nums mt-1 text-2xl font-extrabold ${
                 kpis.urgentCount > 0 ? "text-amber-800" : "text-[#18181B]"
               }`}
             >
@@ -283,8 +275,8 @@ export function PosLayawaysSection({
         </div>
       </div>
 
-      {/* Buscador y filtros accesibles */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      {/* Buscador y filtros claros */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1">
           <Search
             aria-hidden="true"
@@ -295,7 +287,7 @@ export function PosLayawaysSection({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             aria-label="Buscar apartado por clienta, teléfono, folio o artículo"
-            placeholder="Buscar por clienta, teléfono, folio o artículo..."
+            placeholder="Buscar clienta, folio o artículo..."
             className="w-full rounded-xl border border-[#E4E4E7] bg-white py-2.5 pl-10 pr-4 text-sm text-[#18181B] focus:border-[#E11D62] focus:outline-none"
           />
         </div>
@@ -313,11 +305,11 @@ export function PosLayawaysSection({
               },
               {
                 id: "urgentes",
-                label: `Por vencer (${urgentLayaways.length})`,
+                label: `Vencen (${urgentLayaways.length})`,
               },
               {
                 id: "liquidados",
-                label: `Liquidados (${completedLayaways.length})`,
+                label: `Pagados (${completedLayaways.length})`,
               },
             ] as const
           ).map((tab) => {
@@ -329,7 +321,7 @@ export function PosLayawaysSection({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setFilter(tab.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition-colors ${
+                className={`rounded-lg px-3 py-2 text-xs font-extrabold transition-colors sm:text-sm ${
                   isSelected
                     ? "bg-[#18181B] text-white"
                     : "text-[#52525B] hover:bg-[#F8F9FA] hover:text-[#18181B]"
@@ -342,26 +334,25 @@ export function PosLayawaysSection({
         </div>
       </div>
 
-      {/* Lista de apartados */}
+      {/* Lista de apartados limpia y respirable */}
       {visibleLayaways.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-white p-10 text-center text-sm text-[#52525B]">
           <ReceiptText
             aria-hidden="true"
             className="mx-auto mb-2 h-8 w-8 text-zinc-400"
           />
-          <p className="font-bold text-[#18181B]">
+          <p className="text-base font-bold text-[#18181B]">
             {search.trim()
               ? `No se encontraron apartados para "${search}"`
               : filter === "activos"
-                ? "Sin apartados activos por cobrar"
+                ? "Sin apartados activos"
                 : filter === "urgentes"
-                  ? "No hay apartados próximos a vencer ni vencidos"
-                  : "Aún no hay apartados liquidados"}
+                  ? "Ningún apartado vence pronto"
+                  : "Sin apartados liquidados todavía"}
           </p>
-          <p className="mt-1 text-xs">
-            Para crear un apartado, agrega artículos en <strong>Vender</strong>,
-            elige <strong>Apartado</strong> al cobrar y registra el nombre y
-            teléfono de la clienta.
+          <p className="mt-1 text-sm">
+            Para crear uno, agrega artículos en <strong>Vender</strong> y elige{" "}
+            <strong>Apartado</strong> al cobrar.
           </p>
         </div>
       ) : (
@@ -386,12 +377,13 @@ export function PosLayawaysSection({
                 new Date(a.created_at).getTime() -
                 new Date(b.created_at).getTime()
             );
+            const isExpanded = Boolean(expandedSaleIds[sale.id]);
 
             return (
               <article
                 key={sale.id}
                 aria-label={`Apartado ${sale.folio} de ${sale.customer_name}`}
-                className={`flex flex-col justify-between rounded-2xl border bg-white p-4 shadow-xs transition-shadow hover:shadow-sm sm:p-5 ${
+                className={`flex flex-col justify-between rounded-2xl border bg-white p-4 shadow-xs sm:p-5 ${
                   isOverdue
                     ? "border-red-300 ring-1 ring-red-100"
                     : isDueSoon
@@ -400,18 +392,18 @@ export function PosLayawaysSection({
                 }`}
               >
                 <div className="space-y-4">
-                  {/* Cabecera */}
-                  <div className="flex flex-wrap items-start justify-between gap-3">
+                  {/* Encabezado limpio */}
+                  <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-base font-extrabold text-[#18181B] sm:text-lg">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-lg font-extrabold text-[#18181B]">
                           {sale.folio}
                         </span>
                         {isCompleted ? (
                           <Badge variant="success">Liquidado</Badge>
                         ) : isOverdue ? (
                           <Badge variant="danger">
-                            Vencido hace {Math.abs(daysRemaining)}d
+                            Vencido ({Math.abs(daysRemaining)}d)
                           </Badge>
                         ) : isDueSoon ? (
                           <Badge variant="warning">
@@ -420,29 +412,20 @@ export function PosLayawaysSection({
                               : `Vence en ${daysRemaining}d`}
                           </Badge>
                         ) : (
-                          <Badge variant="warning">Apartado activo</Badge>
-                        )}
-
-                        {sale.stock_deducted && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-700">
-                            <PackageCheck className="h-3 w-3 text-emerald-600" />
-                            {isCompleted ? "Stock entregado" : "Stock apartado"}
-                          </span>
+                          <Badge variant="warning">Apartado</Badge>
                         )}
                       </div>
 
+                      <p className="flex items-center gap-1.5 text-sm font-bold text-[#18181B]">
+                        <User className="h-4 w-4 shrink-0 text-[#E11D62]" />
+                        <span className="truncate">{sale.customer_name}</span>
+                      </p>
+
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#52525B]">
-                        <span className="inline-flex items-center gap-1 font-bold text-[#18181B]">
-                          <User className="h-3.5 w-3.5 text-[#E11D62]" />
-                          {sale.customer_name}
-                        </span>
                         <span className="inline-flex items-center gap-1">
                           <Phone className="h-3.5 w-3.5 text-zinc-400" />
                           {sale.customer_phone || "Sin teléfono"}
                         </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#52525B]">
                         <span className="inline-flex items-center gap-1">
                           <CalendarClock className="h-3.5 w-3.5 text-zinc-400" />
                           Límite:{" "}
@@ -458,21 +441,15 @@ export function PosLayawaysSection({
                             {formatDueDateDisplay(sale.due_date)}
                           </strong>
                         </span>
-                        <span>
-                          Creado:{" "}
-                          {new Date(sale.created_at).toLocaleDateString(
-                            "es-MX"
-                          )}
-                        </span>
                       </div>
                     </div>
 
-                    <div className="text-right">
-                      <p className="text-[11px] font-semibold text-[#52525B]">
-                        {isCompleted ? "Total pagado" : "Falta por pagar"}
+                    <div className="shrink-0 text-right">
+                      <p className="text-xs font-semibold text-[#52525B]">
+                        {isCompleted ? "Total" : "Resta"}
                       </p>
                       <p
-                        className={`tabular-nums text-xl font-extrabold ${
+                        className={`tabular-nums text-2xl font-extrabold ${
                           isCompleted ? "text-emerald-700" : "text-[#E11D62]"
                         }`}
                       >
@@ -480,19 +457,29 @@ export function PosLayawaysSection({
                           isCompleted ? total : balance
                         )}
                       </p>
-                      <p className="tabular-nums text-[11px] text-emerald-700">
-                        Abonado: {financialCalculatorService.formatMXN(paid)} de{" "}
-                        {financialCalculatorService.formatMXN(total)}
+                      <p className="tabular-nums text-xs font-semibold text-emerald-700">
+                        Abonado {financialCalculatorService.formatMXN(paid)}
                       </p>
                     </div>
                   </div>
 
                   {/* Barra de avance */}
                   <div>
-                    <div className="mb-1 flex justify-between text-[11px] font-bold text-[#52525B]">
-                      <span>Avance de pago</span>
+                    <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-[#52525B]">
+                      <span className="inline-flex items-center gap-1">
+                        {sale.stock_deducted && (
+                          <>
+                            <PackageCheck className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>
+                              {isCompleted
+                                ? "Stock entregado"
+                                : "Stock apartado"}
+                            </span>
+                          </>
+                        )}
+                      </span>
                       <span className="tabular-nums text-emerald-700">
-                        {percentPaid}%
+                        {percentPaid}% pagado
                       </span>
                     </div>
                     <div
@@ -512,122 +499,120 @@ export function PosLayawaysSection({
                     </div>
                   </div>
 
-                  {/* Artículos asociados */}
-                  <div className="space-y-1.5 rounded-xl bg-[#F8F9FA] p-3">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#52525B]">
-                      Artículos apartados ({sale.pos_sale_items.length})
-                    </p>
-                    {sale.pos_sale_items.length === 0 ? (
-                      <p className="text-xs text-[#52525B]">
-                        Sin artículos detallados.
-                      </p>
-                    ) : (
-                      <ul className="space-y-1.5">
-                        {sale.pos_sale_items.map((item) => {
-                          const isUnlinked = item.product_id === null;
-                          return (
-                            <li
-                              key={item.id}
-                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs"
-                            >
-                              <div className="min-w-0">
-                                <span className="font-bold text-[#18181B]">
-                                  {item.quantity}x {item.product_name}
-                                </span>
-                                <span className="ml-1.5 text-[10px] font-semibold text-[#52525B]">
-                                  [{item.product_sku}]
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <span className="tabular-nums font-extrabold text-[#18181B]">
+                  {/* Artículos (compactos y claros) */}
+                  {sale.pos_sale_items.length > 0 && (
+                    <ul className="space-y-1.5 rounded-xl bg-[#F8F9FA] p-3">
+                      {sale.pos_sale_items.map((item) => {
+                        const isUnlinked = item.product_id === null;
+                        return (
+                          <li
+                            key={item.id}
+                            className="flex flex-wrap items-center justify-between gap-2 text-sm"
+                          >
+                            <span className="min-w-0 font-semibold text-[#18181B]">
+                              {item.quantity}x {item.product_name}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="tabular-nums font-bold text-[#18181B]">
+                                {financialCalculatorService.formatMXN(
+                                  Number(item.line_subtotal)
+                                )}
+                              </span>
+                              {isUnlinked && (
+                                <button
+                                  type="button"
+                                  onClick={() => onLinkItem(sale, item)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-amber-900 hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62]"
+                                >
+                                  <Link2 className="h-3.5 w-3.5" />
+                                  Asociar
+                                </button>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+
+                  {/* Acordeón discreto para ver transacciones separadas */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => toggleDetails(sale.id)}
+                      aria-expanded={isExpanded}
+                      className="flex w-full items-center justify-between rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 text-xs font-extrabold text-[#18181B] transition-colors hover:bg-[#F8F9FA]"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <CreditCard className="h-4 w-4 text-[#E11D62]" />
+                        <span>
+                          Ver transacciones ({sortedPayments.length})
+                        </span>
+                      </span>
+                      {isExpanded ? (
+                        <ChevronUp className="h-4 w-4 text-[#52525B]" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-[#52525B]" />
+                      )}
+                    </button>
+
+                    {isExpanded && (
+                      <div className="mt-2 space-y-2 rounded-xl border border-[#F4F4F5] bg-[#FAFAFA] p-3">
+                        {sortedPayments.length === 0 ? (
+                          <p className="text-xs text-[#52525B]">
+                            Sin transacciones registradas todavía.
+                          </p>
+                        ) : (
+                          <ol className="space-y-2">
+                            {sortedPayments.map((payment, idx) => (
+                              <li
+                                key={payment.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-xs shadow-2xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-extrabold text-[#18181B]">
+                                      {idx === 0
+                                        ? "Anticipo inicial"
+                                        : `Abono #${idx}`}
+                                    </span>
+                                    <span className="rounded-full bg-[#F8F9FA] px-2 py-0.5 text-xs font-bold capitalize text-[#52525B] ring-1 ring-[#E4E4E7]">
+                                      {payment.payment_method}
+                                    </span>
+                                  </div>
+                                  <p className="mt-0.5 text-xs text-[#52525B]">
+                                    {new Date(payment.created_at).toLocaleString(
+                                      "es-MX",
+                                      {
+                                        dateStyle: "short",
+                                        timeStyle: "short",
+                                      }
+                                    )}{" "}
+                                    · {payment.staff_name}
+                                    {payment.notes ? ` · ${payment.notes}` : ""}
+                                  </p>
+                                </div>
+
+                                <span className="tabular-nums text-sm font-extrabold text-emerald-700">
+                                  +
                                   {financialCalculatorService.formatMXN(
-                                    Number(item.line_subtotal)
+                                    Number(payment.amount)
                                   )}
                                 </span>
-                                {isUnlinked && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onLinkItem(sale, item)}
-                                    className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62]"
-                                  >
-                                    <Link2 className="h-3 w-3" />
-                                    Asociar
-                                  </button>
-                                )}
-                              </div>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </div>
-
-                  {/* Transacciones separadas (Anticipo + Abonos) */}
-                  <div className="space-y-1.5 rounded-xl border border-[#F4F4F5] p-3">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#52525B]">
-                        Transacciones registradas ({sortedPayments.length})
-                      </p>
-                      <span className="text-[10px] font-semibold text-[#52525B]">
-                        Anticipo y abonos por separado
-                      </span>
-                    </div>
-
-                    {sortedPayments.length === 0 ? (
-                      <p className="text-xs text-[#52525B]">
-                        Sin transacciones registradas todavía.
-                      </p>
-                    ) : (
-                      <ol className="space-y-1.5">
-                        {sortedPayments.map((payment, idx) => (
-                          <li
-                            key={payment.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#F8F9FA] px-2.5 py-2 text-xs"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-extrabold text-[#18181B]">
-                                  {idx === 0
-                                    ? "Anticipo inicial"
-                                    : `Abono #${idx}`}
-                                </span>
-                                <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold capitalize text-[#52525B] ring-1 ring-[#E4E4E7]">
-                                  <CreditCard className="h-2.5 w-2.5 text-[#E11D62]" />
-                                  {payment.payment_method}
-                                </span>
-                              </div>
-                              <p className="mt-0.5 text-[11px] text-[#52525B]">
-                                {new Date(payment.created_at).toLocaleString(
-                                  "es-MX",
-                                  {
-                                    dateStyle: "short",
-                                    timeStyle: "short",
-                                  }
-                                )}{" "}
-                                · {payment.staff_name}
-                                {payment.notes ? ` · ${payment.notes}` : ""}
-                              </p>
-                            </div>
-
-                            <span className="tabular-nums font-extrabold text-emerald-700">
-                              +
-                              {financialCalculatorService.formatMXN(
-                                Number(payment.amount)
-                              )}
-                            </span>
-                          </li>
-                        ))}
-                      </ol>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                      </div>
                     )}
                   </div>
 
                   {isOverdue && (
-                    <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                       <span>
-                        Este apartado superó los {layawayDaysLimit} días límite.
-                        Contacta a la clienta para liquidar o cancela con PIN
-                        para regresar el artículo a inventario.
+                        Superó los {layawayDaysLimit} días límite. Contacta a la
+                        clienta o cancela con PIN para liberar stock.
                       </span>
                     </div>
                   )}
@@ -639,12 +624,12 @@ export function PosLayawaysSection({
                     <>
                       <Button
                         type="button"
-                        size="sm"
+                        size="md"
                         className="flex-1 sm:flex-none"
                         onClick={() => onCollectAbono(sale)}
                       >
-                        <Wallet className="h-3.5 w-3.5" />
-                        <span>Cobrar abono / Liquidar</span>
+                        <Wallet className="h-4 w-4" />
+                        <span>Cobrar abono</span>
                       </Button>
 
                       <a
@@ -652,35 +637,36 @@ export function PosLayawaysSection({
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`Enviar resumen por WhatsApp a ${sale.customer_name}`}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-extrabold text-emerald-800 transition-colors hover:bg-emerald-100"
                       >
-                        <MessageCircle className="h-3.5 w-3.5" />
+                        <MessageCircle className="h-4 w-4" />
                         <span>WhatsApp</span>
                       </a>
 
                       <Button
                         type="button"
-                        size="sm"
+                        size="md"
                         variant="outline"
                         onClick={() => onCancelLayaway(sale)}
+                        aria-label={`Cancelar apartado ${sale.folio}`}
                       >
-                        <Ban className="h-3.5 w-3.5 text-red-600" />
-                        <span>Cancelar (PIN)</span>
+                        <Ban className="h-4 w-4 text-red-600" />
+                        <span className="hidden sm:inline">Cancelar</span>
                       </Button>
                     </>
                   ) : (
                     <div className="flex w-full items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                      <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-700">
                         <CheckCircle2 className="h-4 w-4" />
-                        Apartado liquidado por completo
+                        Liquidado
                       </span>
                       <a
                         href={buildWhatsAppReminderUrl(sale)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100"
                       >
-                        <MessageCircle className="h-3.5 w-3.5" />
+                        <MessageCircle className="h-4 w-4" />
                         <span>Comprobante</span>
                       </a>
                     </div>
