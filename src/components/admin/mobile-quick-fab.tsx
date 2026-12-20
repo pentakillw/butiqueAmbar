@@ -157,8 +157,8 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
     },
   ];
 
-  const isCartBarVisible =
-    pathname.startsWith("/admin/pos") && posCartCount > 0;
+  const isPosMode = pathname.startsWith("/admin/pos");
+  const isCartBarVisible = isPosMode && posCartCount > 0;
 
   // Inteligente: se oculta automáticamente mientras hay una venta en curso,
   // carrito activo o formulario abierto para no estorbar nunca al cobrar.
@@ -183,7 +183,13 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
         )}
       </AnimatePresence>
 
-      <div className="fixed right-4 bottom-[calc(5.1rem+env(safe-area-inset-bottom))] z-40 flex flex-col items-end gap-2.5 transition-all duration-200">
+      <div
+        className={`fixed right-4 z-40 flex flex-col items-end gap-2.5 transition-all duration-200 ${
+          isPosMode
+            ? "bottom-[calc(1.25rem+env(safe-area-inset-bottom))]"
+            : "bottom-[calc(5.1rem+env(safe-area-inset-bottom))]"
+        }`}
+      >
         <AnimatePresence>
           {isOpen && (
             <motion.div

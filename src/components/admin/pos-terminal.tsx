@@ -582,7 +582,20 @@ export function PosTerminal({
     }
 
     return (
-      <div className="mx-auto max-w-xl space-y-5 py-2 sm:py-6">
+      <div className="mx-auto max-w-xl space-y-4 py-1 sm:py-6">
+        <div className="flex items-center justify-between lg:hidden">
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent("ambar:open-admin-menu"))
+            }
+            aria-label="Abrir menú y volver a otros apartados"
+            className="inline-flex items-center gap-2 rounded-full border border-[#E4E4E7] bg-white px-3.5 py-2 text-xs font-extrabold text-[#18181B] shadow-2xs active:scale-95"
+          >
+            <ArrowLeft className="h-4 w-4 text-[#E11D62]" />
+            <span>Menú / Panel</span>
+          </button>
+        </div>
         {feedback && (
           <div
             className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-xs font-semibold ${
@@ -2407,22 +2420,36 @@ export function PosTerminal({
 
   return (
     <div className="space-y-3.5">
-      {/* ENCABEZADO ULTRA-LIMPIO DE UNA SOLA FILA CON ACCIONES DISCRETAS */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-extrabold tracking-tight text-[#18181B] sm:text-2xl">
-            Punto de Venta
-          </h1>
-          <div className="mt-0.5 flex items-center gap-2 text-xs text-[#52525B] sm:text-sm">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              Caja
-            </span>
-            <span className="tabular-nums font-extrabold text-[#18181B]">
-              {financialCalculatorService.formatMXN(
-                liveShiftTotals.expectedCash
-              )}
-            </span>
+      {/* ENCABEZADO ULTRA-LIMPIO DE UNA SOLA FILA CON BOTÓN DE REGRESAR AL PANEL + ACCIONES DISCRETAS */}
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent("ambar:open-admin-menu"))
+            }
+            aria-label="Regresar al menú de apartados"
+            title="Ir a otros apartados"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E4E4E7] bg-white text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95 lg:hidden"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-extrabold tracking-tight text-[#18181B] sm:text-2xl">
+              Punto de Venta
+            </h1>
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#52525B] sm:text-sm">
+              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                Caja
+              </span>
+              <span className="tabular-nums font-extrabold text-[#18181B]">
+                {financialCalculatorService.formatMXN(
+                  liveShiftTotals.expectedCash
+                )}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -2941,7 +2968,7 @@ export function PosTerminal({
           )}
 
           {cartCount > 0 && (
-            <div className="fixed inset-x-3 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] z-30 lg:sticky lg:inset-x-auto lg:bottom-4">
+            <div className="fixed inset-x-3 bottom-[calc(0.85rem+env(safe-area-inset-bottom))] z-30 lg:sticky lg:inset-x-auto lg:bottom-4">
               <button
                 type="button"
                 onClick={handleOpenCheckout}

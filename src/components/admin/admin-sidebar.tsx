@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AdminProfileMenu } from "@/components/admin/admin-profile-menu";
 import { useStaffSession } from "@/components/admin/staff-session-context";
 import { PwaInstallButton } from "@/components/pwa-install-button";
@@ -132,6 +132,19 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
   const { hasPermission } = useStaffSession();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const isPosMode = pathname.startsWith("/admin/pos");
+
+  useEffect(() => {
+    const handleOpenMenu = () => setMobileOpen(true);
+    window.addEventListener("ambar:open-admin-menu", handleOpenMenu);
+    return () =>
+      window.removeEventListener("ambar:open-admin-menu", handleOpenMenu);
+  }, []);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
   const visibleSections = NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter(
@@ -192,82 +205,112 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
 
   return (
     <>
-      {/* Encabezado carbón negro móvil con menú de perfil en esquina superior derecha */}
-      <div className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-[#18181B] px-4 py-2.5 text-white lg:hidden">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E11D62] text-white">
-            <Heart className="h-4 w-4 fill-white" />
-          </span>
-          <span className="text-base font-extrabold tracking-tight">
-            Boutique <span className="text-[#FF2E5B]">Ámbar</span>
-          </span>
-        </div>
+      {/* Encabezado carbón negro móvil (oculto en modo Punto de Venta para pantalla completa) */}
+      {!isPosMode && (
+        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-[#18181B] px-4 py-2.5 text-white lg:hidden">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E11D62] text-white">
+              <Heart className="h-4 w-4 fill-white" />
+            </span>
+            <span className="text-base font-extrabold tracking-tight">
+              Boutique <span className="text-[#FF2E5B]">Ámbar</span>
+            </span>
+          </div>
 
-        <div className="flex items-center gap-2">
-          <PwaInstallButton variant="dark" compact />
-          <AdminProfileMenu userEmail={userEmail} compact />
-          <button
-            type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label="Abrir menú administrativo"
-            className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-white hover:border-[#E11D62]"
-          >
-            {mobileOpen ? (
-              <X className="h-4 w-4" />
-            ) : (
-              <Menu className="h-4 w-4" />
-            )}
-          </button>
+          <div className="flex items-center gap-2">
+            <PwaInstallButton variant="dark" compact />
+            <AdminProfileMenu userEmail={userEmail} compact />
+            <button
+              type="button"
+              onClick={() => setMobileOpen((prev) => !prev)}
+              aria-label="Abrir menú administrativo"
+              className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-white hover:border-[#E11D62]"
+            >
+              {mobileOpen ? (
+                <X className="h-4 w-4" />
+              ) : (
+                <Menu className="h-4 w-4" />
+              )}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Menú móvil desplegable con accesos rápidos limpios (sin botón flotante estorboso) */}
-      {mobileOpen && (
-        <div className="max-h-[78dvh] overflow-y-auto border-b border-zinc-800 bg-[#18181B] lg:hidden">
-          <div className="border-b border-zinc-800 px-4 py-3.5">
-            <p className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-zinc-400">
-              Accesos rápidos
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <Link
-                href="/admin/pos?tab=vender"
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2 rounded-xl bg-[#E11D62] px-3 py-2.5 text-xs font-extrabold text-white"
-              >
-                <Store className="h-4 w-4 shrink-0" />
-                <span>Nueva venta</span>
-              </Link>
-              {hasPermission("can_manage_inventory") && (
+      {/* Menú móvil: en modo POS se abre como drawer limpio a pantalla completa; en otras secciones desplegable */}
+      {mobileOpen &&
+        (isPosMode ? (
+          <div className="fixed inset-0 z-50 flex flex-col bg-[#18181B] text-white lg:hidden">
+            <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E11D62] text-white">
+                  <Heart className="h-4 w-4 fill-white" />
+                </span>
+                <span className="text-base font-extrabold tracking-tight">
+                  Boutique <span className="text-[#FF2E5B]">Ámbar</span>
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <AdminProfileMenu userEmail={userEmail} compact />
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(false)}
+                  aria-label="Cerrar menú y volver al Punto de Venta"
+                  className="rounded-xl border border-zinc-700 bg-zinc-900 p-2 text-white hover:border-[#E11D62]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+              {renderSections(true)}
+            </div>
+          </div>
+        ) : (
+          <div className="max-h-[78dvh] overflow-y-auto border-b border-zinc-800 bg-[#18181B] lg:hidden">
+            <div className="border-b border-zinc-800 px-4 py-3.5">
+              <p className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-zinc-400">
+                Accesos rápidos
+              </p>
+              <div className="grid grid-cols-2 gap-2">
                 <Link
-                  href="/admin/inventario?action=nuevo"
+                  href="/admin/pos?tab=vender"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2 rounded-xl bg-[#E11D62] px-3 py-2.5 text-xs font-extrabold text-white"
+                >
+                  <Store className="h-4 w-4 shrink-0" />
+                  <span>Nueva venta</span>
+                </Link>
+                {hasPermission("can_manage_inventory") && (
+                  <Link
+                    href="/admin/inventario?action=nuevo"
+                    onClick={() => setMobileOpen(false)}
+                    className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-white"
+                  >
+                    <PackagePlus className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
+                    <span>Nuevo artículo</span>
+                  </Link>
+                )}
+                <Link
+                  href="/admin/pos?tab=caja&action=gasto"
                   onClick={() => setMobileOpen(false)}
                   className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-white"
                 >
-                  <PackagePlus className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
-                  <span>Nuevo artículo</span>
+                  <ArrowDownCircle className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
+                  <span>Registrar gasto</span>
                 </Link>
-              )}
-              <Link
-                href="/admin/pos?tab=caja&action=gasto"
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-white"
-              >
-                <ArrowDownCircle className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
-                <span>Registrar gasto</span>
-              </Link>
-              <Link
-                href="/admin/pos?tab=caja&action=corte"
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-white"
-              >
-                <Lock className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
-                <span>Corte de caja</span>
-              </Link>
+                <Link
+                  href="/admin/pos?tab=caja&action=corte"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-white"
+                >
+                  <Lock className="h-4 w-4 shrink-0 text-[#FF6B8B]" />
+                  <span>Corte de caja</span>
+                </Link>
+              </div>
             </div>
+            {renderSections(true)}
           </div>
-          {renderSections(true)}
-        </div>
-      )}
+        ))}
 
       {/* Sidebar escritorio limpio sin bloque de perfil abajo */}
       <aside className="hidden w-72 shrink-0 flex-col border-r border-zinc-800 bg-[#18181B] text-white lg:flex">
@@ -288,47 +331,49 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
         {renderSections()}
       </aside>
 
-      {/* Barra inferior táctil fija para Android / iOS (limpia y sin elementos encima) */}
-      <nav
-        aria-label="Accesos rápidos móvil"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-zinc-800 bg-[#18181B]/95 pb-[calc(0.45rem+env(safe-area-inset-bottom))] pt-1.5 text-zinc-300 backdrop-blur-md lg:hidden"
-      >
-        {mobileBottomItems.map((item) => {
-          const Icon = item.icon;
-          const isActive =
-            item.href === "/admin"
-              ? pathname === "/admin"
-              : pathname.startsWith(item.href);
-
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-bold transition-colors ${
-                isActive ? "text-[#FF2E5B]" : "text-zinc-300 hover:text-white"
-              }`}
-            >
-              <Icon className="h-5 w-5" />
-              <span className="truncate">{item.shortLabel}</span>
-            </Link>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={() => setMobileOpen((prev) => !prev)}
-          className={`flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-bold transition-colors ${
-            mobileOpen ? "text-[#FF2E5B]" : "text-zinc-300 hover:text-white"
-          }`}
+      {/* Barra inferior táctil fija para Android / iOS (oculta en modo Punto de Venta para pantalla completa) */}
+      {!isPosMode && (
+        <nav
+          aria-label="Accesos rápidos móvil"
+          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-zinc-800 bg-[#18181B]/95 pb-[calc(0.45rem+env(safe-area-inset-bottom))] pt-1.5 text-zinc-300 backdrop-blur-md lg:hidden"
         >
-          {mobileOpen ? (
-            <X className="h-5 w-5" />
-          ) : (
-            <Menu className="h-5 w-5" />
-          )}
-          <span>Más</span>
-        </button>
-      </nav>
+          {mobileBottomItems.map((item) => {
+            const Icon = item.icon;
+            const isActive =
+              item.href === "/admin"
+                ? pathname === "/admin"
+                : pathname.startsWith(item.href);
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-bold transition-colors ${
+                  isActive ? "text-[#FF2E5B]" : "text-zinc-300 hover:text-white"
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+                <span className="truncate">{item.shortLabel}</span>
+              </Link>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className={`flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-bold transition-colors ${
+              mobileOpen ? "text-[#FF2E5B]" : "text-zinc-300 hover:text-white"
+            }`}
+          >
+            {mobileOpen ? (
+              <X className="h-5 w-5" />
+            ) : (
+              <Menu className="h-5 w-5" />
+            )}
+            <span>Más</span>
+          </button>
+        </nav>
+      )}
     </>
   );
 }
