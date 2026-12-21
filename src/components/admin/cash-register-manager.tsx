@@ -4,8 +4,10 @@ import {
   ArrowDownCircle,
   CheckCircle2,
   Clock,
+  FileDown,
   Lock,
   Plus,
+  Printer,
   Unlock,
   Wallet,
 } from "lucide-react";
@@ -24,6 +26,11 @@ import type {
 } from "@/domain/types/pos.types";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { PosRepository } from "@/repositories/pos.repository";
+import {
+  buildCashCloseReportData,
+  downloadCashClosePdf,
+  printCashClosePdf,
+} from "@/services/cash-close-pdf.service";
 import { CASH_MOVEMENT_CATEGORY_LABELS } from "@/services/finance-statement.service";
 import { financialCalculatorService } from "@/services/financial-calculator.service";
 
@@ -236,6 +243,26 @@ export function CashRegisterManager({
         }
       },
     });
+  };
+
+  const handleDownloadShiftPdf = (shift: CashShift) => {
+    const report = buildCashCloseReportData({
+      shift,
+      sales: initialSales,
+      movements,
+      branch: activeBranch,
+    });
+    downloadCashClosePdf(report);
+  };
+
+  const handlePrintShiftPdf = (shift: CashShift) => {
+    const report = buildCashCloseReportData({
+      shift,
+      sales: initialSales,
+      movements,
+      branch: activeBranch,
+    });
+    printCashClosePdf(report);
   };
 
   return (
@@ -631,6 +658,26 @@ export function CashRegisterManager({
                           ? "Cuadrado"
                           : `${diff > 0 ? "+" : ""}${financialCalculatorService.formatMXN(diff)}`}
                       </Badge>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadShiftPdf(shift)}
+                          title="Descargar PDF del corte"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#FECDD8] bg-[#FFF0F4] px-2.5 py-1.5 text-[11px] font-bold text-[#E11D62] transition-colors hover:bg-[#FFE4EC] active:scale-95"
+                        >
+                          <FileDown className="h-3.5 w-3.5" />
+                          <span>PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePrintShiftPdf(shift)}
+                          title="Imprimir corte de caja"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#18181B] transition-colors hover:border-[#18181B] active:scale-95"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          <span>Imprimir</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

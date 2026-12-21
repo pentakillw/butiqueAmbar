@@ -11,6 +11,7 @@ import {
   ChevronUp,
   Clock,
   CreditCard,
+  FileDown,
   History,
   LayoutGrid,
   Link2,
@@ -18,6 +19,7 @@ import {
   Lock,
   Minus,
   Plus,
+  Printer,
   ReceiptText,
   ScanBarcode,
   Search,
@@ -75,6 +77,11 @@ import type {
 import type { Product, ProductCategory } from "@/domain/types/product.types";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { PosRepository } from "@/repositories/pos.repository";
+import {
+  buildCashCloseReportData,
+  downloadCashClosePdf,
+  printCashClosePdf,
+} from "@/services/cash-close-pdf.service";
 import { CASH_MOVEMENT_CATEGORY_LABELS } from "@/services/finance-statement.service";
 import { financialCalculatorService } from "@/services/financial-calculator.service";
 
@@ -167,6 +174,7 @@ export function PosTerminal({
   const [openingCashInput, setOpeningCashInput] = useState("500");
   const [isOpeningCash, setIsOpeningCash] = useState(false);
   const [showClosedHistory, setShowClosedHistory] = useState(false);
+  const [showAllClosedShifts, setShowAllClosedShifts] = useState(false);
 
   // Modales de Caja (Corte, Gasto, Salida del POS y Escáner)
   const [isCloseShiftModalOpen, setIsCloseShiftModalOpen] = useState(false);
@@ -692,6 +700,26 @@ export function PosTerminal({
     router.refresh();
   };
 
+  const handleDownloadShiftPdf = (shift: CashShift) => {
+    const report = buildCashCloseReportData({
+      shift,
+      sales,
+      movements,
+      branch: activeBranch,
+    });
+    downloadCashClosePdf(report);
+  };
+
+  const handlePrintShiftPdf = (shift: CashShift) => {
+    const report = buildCashCloseReportData({
+      shift,
+      sales,
+      movements,
+      branch: activeBranch,
+    });
+    printCashClosePdf(report);
+  };
+
   const handleExpenseCreated = (movement: CashMovement) => {
     setMovements((prev) => [movement, ...prev]);
     setFeedback({
@@ -877,12 +905,15 @@ export function PosTerminal({
               </p>
             ) : (
               <div className="space-y-2.5">
-                {closedShifts.slice(0, 8).map((shift) => {
+                {(showAllClosedShifts
+                  ? closedShifts
+                  : closedShifts.slice(0, 8)
+                ).map((shift) => {
                   const diff = Number(shift.difference_amount ?? 0);
                   return (
                     <div
                       key={shift.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] p-3 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] p-3 text-xs"
                     >
                       <div>
                         <p className="font-bold text-[#18181B]">
@@ -894,7 +925,7 @@ export function PosTerminal({
                             : "—"}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         <div className="text-right">
                           <p className="tabular-nums font-extrabold text-[#18181B]">
                             {financialCalculatorService.formatMXN(
@@ -921,10 +952,41 @@ export function PosTerminal({
                             ? "Cuadrado"
                             : `${diff > 0 ? "+" : ""}${financialCalculatorService.formatMXN(diff)}`}
                         </Badge>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadShiftPdf(shift)}
+                            title="Descargar PDF del corte"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#FECDD8] bg-[#FFF0F4] px-2.5 py-1.5 text-[11px] font-bold text-[#E11D62] transition-colors hover:bg-[#FFE4EC] active:scale-95"
+                          >
+                            <FileDown className="h-3.5 w-3.5" />
+                            <span>PDF</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handlePrintShiftPdf(shift)}
+                            title="Imprimir corte de caja"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#18181B] transition-colors hover:border-[#18181B] active:scale-95"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                            <span>Imprimir</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
                 })}
+                {closedShifts.length > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllClosedShifts((prev) => !prev)}
+                    className="w-full rounded-xl border border-dashed border-[#E4E4E7] py-2 text-xs font-bold text-[#52525B] transition-colors hover:border-[#E11D62] hover:text-[#E11D62]"
+                  >
+                    {showAllClosedShifts
+                      ? "Mostrar menos cortes"
+                      : `Ver todos los cortes (${closedShifts.length})`}
+                  </button>
+                )}
               </div>
             )}
           </section>
@@ -1862,6 +1924,8 @@ export function PosTerminal({
       <PosCashCloseModal
         openShift={currentShift}
         totals={liveShiftTotals}
+        sales={sales}
+        movements={movements}
         onClose={() => setIsCloseShiftModalOpen(false)}
         onShiftClosed={handleShiftClosed}
       />
@@ -3441,10 +3505,30 @@ export function PosTerminal({
                   </strong>
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#F8F9FA] px-3 py-1 text-[11px] font-bold text-[#52525B]">
-                <Clock className="h-3.5 w-3.5 text-[#E11D62]" />
-                <span>{liveShiftTotals.salesCount} operaciones</span>
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#F8F9FA] px-3 py-1 text-[11px] font-bold text-[#52525B]">
+                  <Clock className="h-3.5 w-3.5 text-[#E11D62]" />
+                  <span>{liveShiftTotals.salesCount} operaciones</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadShiftPdf(currentShift)}
+                  title="Descargar corte parcial en PDF"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECDD8] bg-[#FFF0F4] px-2.5 py-1.5 text-[11px] font-bold text-[#E11D62] transition-colors hover:bg-[#FFE4EC] active:scale-95"
+                >
+                  <FileDown className="h-3.5 w-3.5" />
+                  <span>PDF Parcial</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePrintShiftPdf(currentShift)}
+                  title="Imprimir corte parcial"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#18181B] transition-colors hover:border-[#18181B] active:scale-95"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Imprimir</span>
+                </button>
+              </div>
             </div>
 
             {/* Ecuación visual fácil de entender */}
@@ -3599,7 +3683,10 @@ export function PosTerminal({
               </p>
             ) : (
               <div className="space-y-2.5">
-                {closedShifts.slice(0, 10).map((shift) => {
+                {(showAllClosedShifts
+                  ? closedShifts
+                  : closedShifts.slice(0, 10)
+                ).map((shift) => {
                   const diff = Number(shift.difference_amount ?? 0);
                   return (
                     <div
@@ -3617,7 +3704,7 @@ export function PosTerminal({
                             : "—"}
                         </p>
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         <div className="text-right">
                           <p className="tabular-nums text-[#52525B]">
                             Esperado:{" "}
@@ -3649,10 +3736,41 @@ export function PosTerminal({
                             ? "Cuadrado"
                             : `${diff > 0 ? "+" : ""}${financialCalculatorService.formatMXN(diff)}`}
                         </Badge>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadShiftPdf(shift)}
+                            title="Descargar PDF del corte"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#FECDD8] bg-[#FFF0F4] px-2.5 py-1.5 text-[11px] font-bold text-[#E11D62] transition-colors hover:bg-[#FFE4EC] active:scale-95"
+                          >
+                            <FileDown className="h-3.5 w-3.5" />
+                            <span>PDF</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handlePrintShiftPdf(shift)}
+                            title="Imprimir corte de caja"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#18181B] transition-colors hover:border-[#18181B] active:scale-95"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                            <span>Imprimir</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
                 })}
+                {closedShifts.length > 10 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllClosedShifts((prev) => !prev)}
+                    className="w-full rounded-xl border border-dashed border-[#E4E4E7] py-2 text-xs font-bold text-[#52525B] transition-colors hover:border-[#E11D62] hover:text-[#E11D62]"
+                  >
+                    {showAllClosedShifts
+                      ? "Mostrar menos cortes"
+                      : `Ver todos los cortes (${closedShifts.length})`}
+                  </button>
+                )}
               </div>
             )}
           </section>

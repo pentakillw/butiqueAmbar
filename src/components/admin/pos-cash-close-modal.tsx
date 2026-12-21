@@ -7,7 +7,9 @@ import {
   Check,
   CheckCircle2,
   ClipboardCopy,
+  FileDown,
   Lock,
+  Printer,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
@@ -19,9 +21,18 @@ import {
 import { useStaffSession } from "@/components/admin/staff-session-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { CashShift } from "@/domain/types/pos.types";
+import type {
+  CashMovement,
+  CashShift,
+  PosSaleWithDetails,
+} from "@/domain/types/pos.types";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { PosRepository } from "@/repositories/pos.repository";
+import {
+  buildCashCloseReportData,
+  downloadCashClosePdf,
+  printCashClosePdf,
+} from "@/services/cash-close-pdf.service";
 import { financialCalculatorService } from "@/services/financial-calculator.service";
 
 export interface LiveShiftTotals {
@@ -40,6 +51,8 @@ export interface LiveShiftTotals {
 interface PosCashCloseModalProps {
   readonly openShift: CashShift;
   readonly totals: LiveShiftTotals;
+  readonly sales?: readonly PosSaleWithDetails[];
+  readonly movements?: readonly CashMovement[];
   readonly onClose: () => void;
   readonly onShiftClosed: (closedShift: CashShift) => void;
 }
@@ -60,10 +73,13 @@ const MXN_DENOMINATIONS = [
 export function PosCashCloseModal({
   openShift,
   totals,
+  sales = [],
+  movements = [],
   onClose,
   onShiftClosed,
 }: PosCashCloseModalProps) {
-  const { activeStaffName, requestAdminApproval } = useStaffSession();
+  const { activeStaffName, activeBranch, requestAdminApproval } =
+    useStaffSession();
 
   const [countedCashInput, setCountedCashInput] = useState("");
   const [useCounter, setUseCounter] = useState(false);
@@ -220,6 +236,42 @@ export function PosCashCloseModal({
     }
   };
 
+  const buildClosedReport = () => {
+    if (!closedReceipt) return null;
+    const denominations = useCounter
+      ? MXN_DENOMINATIONS.map((denom) => {
+          const quantity = Math.max(0, Number(billCounts[denom.value]) || 0);
+          return {
+            value: denom.value,
+            quantity,
+            subtotal: financialCalculatorService.roundCurrency(
+              denom.value * quantity
+            ),
+          };
+        }).filter((d) => d.quantity > 0)
+      : undefined;
+
+    return buildCashCloseReportData({
+      shift: closedReceipt,
+      sales,
+      movements,
+      branch: activeBranch,
+      denominations,
+    });
+  };
+
+  const handleDownloadPdf = () => {
+    const report = buildClosedReport();
+    if (!report) return;
+    downloadCashClosePdf(report);
+  };
+
+  const handlePrintPdf = () => {
+    const report = buildClosedReport();
+    if (!report) return;
+    printCashClosePdf(report);
+  };
+
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       {/* Encabezado de página con botón Volver */}
@@ -354,7 +406,7 @@ export function PosCashCloseModal({
               unlinkedQuickItemsCount={totals.unlinkedQuickItemsCount}
             />
 
-            <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4E4E7] pt-4 sm:flex-row sm:justify-end">
+            <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4E4E7] pt-4 sm:flex-row sm:flex-wrap sm:justify-end">
               <Button
                 type="button"
                 variant="outline"
@@ -370,9 +422,29 @@ export function PosCashCloseModal({
                 ) : (
                   <>
                     <ClipboardCopy className="h-4 w-4" />
-                    <span>Copiar</span>
+                    <span>Copiar texto</span>
                   </>
                 )}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="w-full border-[#FECDD8] bg-[#FFF0F4] text-[#E11D62] hover:bg-[#FFE4EC] sm:w-auto"
+                onClick={handleDownloadPdf}
+              >
+                <FileDown className="h-4 w-4" />
+                <span>Descargar PDF</span>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                className="w-full sm:w-auto"
+                onClick={handlePrintPdf}
+              >
+                <Printer className="h-4 w-4" />
+                <span>Imprimir Corte</span>
               </Button>
               <Button
                 type="button"
