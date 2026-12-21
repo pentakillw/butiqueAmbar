@@ -296,7 +296,7 @@ export function ProductCatalog({
       </div>
 
       {/* Barra flotante blanca limpia con selección fiusha */}
-      <div className="sticky top-26 z-30 mb-8 rounded-2xl border border-[#E4E4E7] bg-white/95 p-2.5 shadow-md backdrop-blur-md sm:top-28 sm:mb-10 sm:p-3">
+      <div className="sticky top-[calc(6.5rem+env(safe-area-inset-top))] z-30 mb-8 rounded-2xl border border-[#E4E4E7] bg-white/95 p-2.5 shadow-md backdrop-blur-md sm:top-[calc(7rem+env(safe-area-inset-top))] sm:mb-10 sm:p-3">
         <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
           <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap lg:overflow-visible lg:pb-0">
             {(
@@ -592,7 +592,7 @@ export function ProductCatalog({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setQuickViewProduct(null)}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/60 backdrop-blur-sm sm:items-center sm:p-4"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/60 pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-sm sm:items-center sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, y: 60 }}
@@ -600,7 +600,7 @@ export function ProductCatalog({
               exit={{ opacity: 0, y: 60 }}
               transition={{ type: "spring", damping: 28, stiffness: 300 }}
               onClick={(event) => event.stopPropagation()}
-              className="relative grid max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-t-3xl border border-[#E4E4E7] bg-white shadow-2xl sm:rounded-2xl md:grid-cols-12 md:overflow-hidden"
+              className="relative grid max-h-[calc(100dvh-env(safe-area-inset-top)-1rem)] w-full max-w-4xl overflow-y-auto rounded-t-3xl border border-[#E4E4E7] bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:max-h-[92dvh] sm:rounded-2xl sm:pb-0 md:grid-cols-12 md:overflow-hidden"
             >
               <button
                 type="button"

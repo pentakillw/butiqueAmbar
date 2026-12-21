@@ -202,9 +202,14 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
 
   return (
     <>
-      {/* Encabezado carbón negro móvil (oculto en modo Punto de Venta para pantalla completa) */}
-      {!isPosMode && (
-        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-[#18181B] px-4 py-2.5 text-white lg:hidden">
+      {/* Encabezado carbón negro móvil (en modo POS mantiene la franja de área segura para Dynamic Island / barra de estado) */}
+      {isPosMode ? (
+        <div
+          aria-hidden="true"
+          className="sticky top-0 z-40 h-[env(safe-area-inset-top)] w-full shrink-0 bg-[#18181B] lg:hidden"
+        />
+      ) : (
+        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-[#18181B] pb-2.5 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[calc(0.625rem+env(safe-area-inset-top))] text-white lg:hidden">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E11D62] text-white">
               <Heart className="h-4 w-4 fill-white" />
@@ -224,7 +229,7 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
       {/* Menú móvil unificado a pantalla completa (sin duplicar accesos rápidos ni botón hamburguesa arriba) */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex flex-col bg-[#18181B] text-white lg:hidden">
-          <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+          <div className="flex items-center justify-between border-b border-zinc-800 pb-3 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))]">
             <div className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E11D62] text-white">
                 <Heart className="h-4 w-4 fill-white" />
@@ -274,7 +279,7 @@ export function AdminSidebar({ userEmail }: AdminSidebarProps) {
       {!isPosMode && (
         <nav
           aria-label="Accesos rápidos móvil"
-          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-zinc-800 bg-[#18181B]/95 pb-[calc(0.45rem+env(safe-area-inset-bottom))] pt-1.5 text-zinc-300 backdrop-blur-md lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-zinc-800 bg-[#18181B]/95 pb-[calc(0.45rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-1.5 text-zinc-300 backdrop-blur-md lg:hidden"
         >
           {mobileBottomItems.map((item) => {
             const Icon = item.icon;

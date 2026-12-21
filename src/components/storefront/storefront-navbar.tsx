@@ -14,8 +14,8 @@ export function StorefrontNavbar() {
 
   return (
     <header className="sticky top-0 z-40 bg-white shadow-xs">
-      {/* Barra superior carbón negro estilo fashion e-commerce */}
-      <div className="bg-[#18181B] text-white">
+      {/* Barra superior carbón negro estilo fashion e-commerce (respeta Dynamic Island / notch en iPhone) */}
+      <div className="bg-[#18181B] pt-[env(safe-area-inset-top)] text-white">
         <div className="mx-auto flex h-9 max-w-7xl items-center justify-between px-4 text-[11px] sm:px-6 lg:px-8">
           <div className="flex items-center gap-1.5 truncate text-zinc-200">
             <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FF2E5B]" />

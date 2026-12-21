@@ -184,7 +184,7 @@ export function MobileQuickFab({ initialHasOpenShift }: MobileQuickFabProps) {
       </AnimatePresence>
 
       <div
-        className={`fixed right-4 z-40 flex flex-col items-end gap-2.5 transition-all duration-200 ${
+        className={`fixed right-[max(1rem,env(safe-area-inset-right))] z-40 flex flex-col items-end gap-2.5 transition-all duration-200 ${
           isPosMode
             ? "bottom-[calc(1.25rem+env(safe-area-inset-bottom))]"
             : "bottom-[calc(5.1rem+env(safe-area-inset-bottom))]"

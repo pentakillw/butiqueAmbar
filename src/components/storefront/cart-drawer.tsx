@@ -136,7 +136,7 @@ export function CartDrawer({ onOrderCompleted }: CartDrawerProps) {
             className="fixed inset-y-0 right-0 z-50 flex h-[100dvh] w-full max-w-lg flex-col bg-[#FFFFFF] pb-[env(safe-area-inset-bottom)] shadow-2xl"
           >
             {/* Cabecera del Drawer */}
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] bg-white px-6 py-5">
+            <div className="flex items-center justify-between border-b border-[#E4E4E7] bg-white px-6 pb-5 pt-[calc(1.25rem+env(safe-area-inset-top))]">
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FFF0F4] text-[#FF2E5B]">
                   <ShoppingBag className="h-4 w-4" />

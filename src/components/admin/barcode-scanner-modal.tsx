@@ -204,7 +204,7 @@ export function BarcodeScannerModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="barcode-scanner-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/80 p-3 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/80 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xs sm:items-center sm:p-4"
     >
       <div className="w-full max-w-md overflow-hidden rounded-3xl border border-zinc-800 bg-[#18181B] text-white shadow-2xl">
         {/* Header */}

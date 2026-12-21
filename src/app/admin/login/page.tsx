@@ -50,7 +50,12 @@ function AdminLoginForm() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8F9FA] px-4 py-12">
+    <div className="flex min-h-[100dvh] flex-col bg-[#F8F9FA]">
+      <div
+        aria-hidden="true"
+        className="sticky top-0 z-40 h-[env(safe-area-inset-top)] w-full shrink-0 bg-[#18181B]"
+      />
+      <div className="flex flex-1 flex-col items-center justify-center px-4 pb-[calc(3rem+env(safe-area-inset-bottom))] pt-8">
       <Link
         href="/"
         className="mb-8 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#52525B] transition-colors hover:text-[#E11D62]"
@@ -134,6 +139,7 @@ function AdminLoginForm() {
             Iniciar sesión
           </Button>
         </form>
+      </div>
       </div>
     </div>
   );

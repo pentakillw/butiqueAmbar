@@ -50,7 +50,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es-MX" className={jakarta.variable}>
-      <body className="min-h-screen bg-white text-[#18181B] antialiased selection:bg-[#FF2E5B] selection:text-white">
+      <body className="min-h-[100dvh] bg-white text-[#18181B] antialiased selection:bg-[#FF2E5B] selection:text-white">
         <PwaInstallRegistrar />
         {children}
       </body>

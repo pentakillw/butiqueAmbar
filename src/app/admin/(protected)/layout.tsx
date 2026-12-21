@@ -14,7 +14,12 @@ export const dynamic = "force-dynamic";
 
 function MissingSupabaseSetupScreen() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8F9FA] px-4 py-12">
+    <div className="flex min-h-[100dvh] flex-col bg-[#F8F9FA]">
+      <div
+        aria-hidden="true"
+        className="sticky top-0 z-40 h-[env(safe-area-inset-top)] w-full shrink-0 bg-[#18181B]"
+      />
+      <div className="flex flex-1 flex-col items-center justify-center px-4 pb-[calc(3rem+env(safe-area-inset-bottom))] pt-8">
       <div className="w-full max-w-xl rounded-2xl border border-[#E4E4E7] bg-white p-8 shadow-lg sm:p-10">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFF0F4] text-[#E11D62]">
@@ -68,6 +73,7 @@ NEXT_PUBLIC_STORE_NAME="Boutique Ámbar"`}
           </span>
         </div>
       </div>
+      </div>
     </div>
   );
 }
@@ -108,7 +114,7 @@ export default async function ProtectedAdminLayout({
       initialBranches={branches}
       ownerEmail={user.email ?? "Administrador"}
     >
-      <div className="flex min-h-screen flex-col bg-[#F8F9FA] lg:flex-row">
+      <div className="flex min-h-[100dvh] flex-col bg-[#F8F9FA] lg:flex-row">
         <AdminSidebar userEmail={user.email ?? "Administrador"} />
         <div className="flex flex-1 flex-col overflow-x-hidden">
           {/* Encabezado corporativo carbón negro en escritorio con perfil arriba a la derecha */}
@@ -125,7 +131,7 @@ export default async function ProtectedAdminLayout({
             </div>
           </header>
 
-          <main className="flex-1 px-4 pt-4 pb-[calc(9.5rem+env(safe-area-inset-bottom))] sm:p-8 lg:p-10 lg:pb-10">
+          <main className="flex-1 pb-[calc(9.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-4 sm:pl-[max(2rem,env(safe-area-inset-left))] sm:pr-[max(2rem,env(safe-area-inset-right))] sm:pt-8 lg:p-10 lg:pb-10">
             <div className="mx-auto max-w-6xl">{children}</div>
           </main>
         </div>

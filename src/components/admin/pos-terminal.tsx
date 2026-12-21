@@ -2747,7 +2747,7 @@ export function PosTerminal({
             onClick={() => setIsExitPosModalOpen(true)}
             aria-label="Salir del Punto de Venta o cerrar caja"
             title="Salir del Punto de Venta"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E4E4E7] bg-white text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E4E4E7] bg-white text-[#18181B] shadow-2xs transition-colors hover:border-[#E11D62] hover:text-[#E11D62] active:scale-95"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
@@ -2781,7 +2781,7 @@ export function PosTerminal({
                 ? "Point Smart 2: Lista"
                 : "Revisar Point Smart 2"
             }
-            className={`relative flex h-10 w-10 items-center justify-center rounded-xl border transition-all active:scale-95 sm:w-auto sm:gap-1.5 sm:px-3 ${
+            className={`relative flex h-11 w-11 items-center justify-center rounded-xl border transition-all active:scale-95 sm:w-auto sm:gap-1.5 sm:px-3 ${
               pointStatus === "online"
                 ? "border-emerald-200 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100"
                 : pointStatus === "checking"
@@ -2807,7 +2807,7 @@ export function PosTerminal({
             onClick={() => setIsExpenseModalOpen(true)}
             aria-label="Registrar gasto o salida de efectivo"
             title="Registrar gasto"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E4E4E7] bg-white text-[#18181B] transition-colors hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62] active:scale-95 sm:w-auto sm:gap-1.5 sm:px-3"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#E4E4E7] bg-white text-[#18181B] transition-colors hover:border-[#E11D62] hover:bg-[#FFF0F4] hover:text-[#E11D62] active:scale-95 sm:w-auto sm:gap-1.5 sm:px-3"
           >
             <ArrowDownCircle className="h-4 w-4 text-[#E11D62]" />
             <span className="hidden text-xs font-bold sm:inline">Gasto</span>
@@ -3303,7 +3303,7 @@ export function PosTerminal({
           )}
 
           {cartCount > 0 && (
-            <div className="fixed inset-x-3 bottom-[calc(0.85rem+env(safe-area-inset-bottom))] z-30 lg:sticky lg:inset-x-auto lg:bottom-4">
+            <div className="fixed bottom-[calc(0.85rem+env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] z-30 lg:sticky lg:inset-x-auto lg:bottom-4">
               <button
                 type="button"
                 onClick={handleOpenCheckout}
@@ -3889,7 +3889,7 @@ export function PosTerminal({
           role="dialog"
           aria-modal="true"
           aria-labelledby="exit-pos-modal-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/55 p-4 backdrop-blur-xs sm:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#18181B]/55 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-xs sm:items-center"
         >
           <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[#E4E4E7] bg-white shadow-2xl">
             <div className="p-6">

@@ -293,7 +293,7 @@ export function StaffSessionProvider({
     <StaffSessionContext.Provider value={value}>
       {/* Pantalla de bloqueo por PIN (táctil móvil) */}
       {isLocked && initialStaff.length > 0 ? (
-        <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#18181B] px-4 py-8 text-white">
+        <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#18181B] px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(2rem+env(safe-area-inset-top))] text-white">
           <div className="w-full max-w-sm rounded-3xl border border-zinc-800 bg-zinc-900/90 p-6 shadow-2xl sm:p-8">
             <div className="flex flex-col items-center text-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E11D62] text-white shadow-lg shadow-[#E11D62]/30">
@@ -429,7 +429,12 @@ export function StaffSessionProvider({
 
           {/* Vista de Seguridad Anti-Robo a pantalla completa (sin modal) */}
           {approvalRequest && (
-            <div className="min-h-screen bg-[#F8F9FA] px-4 py-6 sm:flex sm:items-center sm:justify-center sm:p-8">
+            <div className="flex min-h-[100dvh] flex-col bg-[#F8F9FA]">
+              <div
+                aria-hidden="true"
+                className="sticky top-0 z-40 h-[env(safe-area-inset-top)] w-full shrink-0 bg-[#18181B]"
+              />
+              <div className="flex-1 px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-5 sm:flex sm:items-center sm:justify-center sm:p-8">
               <div className="mx-auto w-full max-w-md space-y-5">
                 <button
                   type="button"
@@ -535,6 +540,7 @@ export function StaffSessionProvider({
                     </div>
                   </div>
                 </div>
+              </div>
               </div>
             </div>
           )}

@@ -233,7 +233,7 @@ export function AdminProfileMenu({
       )}
 
       {showIosGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/60 p-5 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/60 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] backdrop-blur-xs">
           <div className="w-full max-w-xs rounded-2xl bg-white p-5 text-[#18181B] shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-extrabold">Instalar en iPhone / iPad</h3>
