@@ -12,6 +12,7 @@ import type {
   StaffRole,
 } from "@/domain/types/pos.types";
 import { BaseRepository } from "@/repositories/base.repository";
+import { MAX_CASH_SHIFT_EDITS } from "@/services/pos-security.service";
 
 export class PosRepository extends BaseRepository {
   // ---------------- SUCURSALES ----------------
@@ -247,6 +248,172 @@ export class PosRepository extends BaseRepository {
     return data;
   }
 
+  public async updateClosedShiftWithAudit(params: {
+    readonly shiftId: string;
+    readonly opening_cash: number;
+    readonly expected_cash: number;
+    readonly counted_cash: number;
+    readonly difference_amount: number;
+    readonly total_cash_sales: number;
+    readonly total_transfer_sales: number;
+    readonly total_card_sales: number;
+    readonly total_cash_expenses: number;
+    readonly notes: string;
+    readonly requestedBy: string;
+    readonly authorizedBy: string;
+    readonly reason: string;
+  }): Promise<{ readonly shift: CashShift; readonly auditLog: PosAuditLog }> {
+    const cleanReason = params.reason.trim();
+    if (cleanReason.length < 10) {
+      throw new Error(
+        "Debes escribir un motivo detallado (mínimo 10 caracteres) para modificar el corte."
+      );
+    }
+
+    // 1. Verificar el corte actual en base de datos
+    const { data: currentShift, error: fetchError } = await this.supabase
+      .from("cash_shifts")
+      .select("*")
+      .eq("id", params.shiftId)
+      .single();
+
+    if (fetchError || !currentShift) {
+      throw new Error("No se encontró el corte de caja seleccionado.");
+    }
+
+    if (currentShift.status !== "cerrado") {
+      throw new Error(
+        "Solo se pueden modificar cortes que ya fueron cerrados."
+      );
+    }
+
+    // 2. Verificar límite máximo de ediciones para evitar modificaciones recurrentes
+    const { count: existingEditsCount, error: countError } = await this.supabase
+      .from("pos_audit_logs")
+      .select("id", { count: "exact", head: true })
+      .eq("entity_type", "cash_shifts")
+      .eq("entity_id", params.shiftId)
+      .eq("action", "EDIT_CASH_SHIFT");
+
+    if (countError) {
+      this.handleError(
+        countError,
+        "No se pudo verificar el historial de auditoría del corte"
+      );
+    }
+
+    const usedEdits = existingEditsCount ?? 0;
+    if (usedEdits >= MAX_CASH_SHIFT_EDITS) {
+      throw new Error(
+        `Este corte alcanzó el límite máximo de ${MAX_CASH_SHIFT_EDITS} modificaciones y quedó bloqueado permanentemente por seguridad.`
+      );
+    }
+
+    const nextEditNumber = usedEdits + 1;
+    const beforeSnapshot = {
+      opening_cash: Number(currentShift.opening_cash),
+      expected_cash: Number(currentShift.expected_cash),
+      counted_cash:
+        currentShift.counted_cash !== null
+          ? Number(currentShift.counted_cash)
+          : 0,
+      difference_amount:
+        currentShift.difference_amount !== null
+          ? Number(currentShift.difference_amount)
+          : 0,
+      total_cash_sales: Number(currentShift.total_cash_sales),
+      total_transfer_sales: Number(currentShift.total_transfer_sales),
+      total_card_sales: Number(currentShift.total_card_sales),
+      total_cash_expenses: Number(currentShift.total_cash_expenses),
+      notes: currentShift.notes,
+    };
+
+    const afterSnapshot = {
+      opening_cash: params.opening_cash,
+      expected_cash: params.expected_cash,
+      counted_cash: params.counted_cash,
+      difference_amount: params.difference_amount,
+      total_cash_sales: params.total_cash_sales,
+      total_transfer_sales: params.total_transfer_sales,
+      total_card_sales: params.total_card_sales,
+      total_cash_expenses: params.total_cash_expenses,
+      notes: params.notes.trim(),
+    };
+
+    const changedFields = (
+      Object.keys(afterSnapshot) as Array<keyof typeof afterSnapshot>
+    ).filter((key) => beforeSnapshot[key] !== afterSnapshot[key]);
+
+    if (changedFields.length === 0) {
+      throw new Error("No se detectaron cambios en las cifras ni en las notas.");
+    }
+
+    // Agregar sello de auditoría a las notas para que aparezca también en el PDF
+    const timestampLabel = new Date().toLocaleString("es-MX");
+    const auditNoteStamp = `[CORTE MODIFICADO #${nextEditNumber}/${MAX_CASH_SHIFT_EDITS} · ${timestampLabel} · Autorizó: ${params.authorizedBy.trim()} · Motivo: ${cleanReason}]`;
+    const finalNotes = [params.notes.trim(), auditNoteStamp]
+      .filter(Boolean)
+      .join(" | ");
+
+    // 3. Actualizar el corte cerrado
+    const { data: updatedShift, error: updateError } = await this.supabase
+      .from("cash_shifts")
+      .update({
+        opening_cash: params.opening_cash,
+        expected_cash: params.expected_cash,
+        counted_cash: params.counted_cash,
+        difference_amount: params.difference_amount,
+        total_cash_sales: params.total_cash_sales,
+        total_transfer_sales: params.total_transfer_sales,
+        total_card_sales: params.total_card_sales,
+        total_cash_expenses: params.total_cash_expenses,
+        notes: finalNotes,
+      })
+      .eq("id", params.shiftId)
+      .select("*")
+      .single();
+
+    if (updateError || !updatedShift) {
+      this.handleError(
+        updateError ?? new Error("Sin respuesta"),
+        "No se pudo actualizar el corte de caja"
+      );
+    }
+
+    // 4. Guardar registro inmutable en la bitácora de auditoría
+    const { data: auditLog, error: auditError } = await this.supabase
+      .from("pos_audit_logs")
+      .insert({
+        action: "EDIT_CASH_SHIFT",
+        entity_type: "cash_shifts",
+        entity_id: params.shiftId,
+        requested_by: params.requestedBy.trim() || "Administrador",
+        authorized_by: params.authorizedBy.trim() || "Administrador",
+        reason: cleanReason,
+        metadata: {
+          edit_number: nextEditNumber,
+          max_edits: MAX_CASH_SHIFT_EDITS,
+          changed_fields: changedFields,
+          before: beforeSnapshot,
+          after: {
+            ...afterSnapshot,
+            notes: finalNotes,
+          },
+        },
+      })
+      .select("*")
+      .single();
+
+    if (auditError || !auditLog) {
+      this.handleError(
+        auditError ?? new Error("Sin respuesta"),
+        "El corte se actualizó pero falló el registro de auditoría"
+      );
+    }
+
+    return { shift: updatedShift, auditLog };
+  }
+
   // ---------------- VENTAS POS Y APARTADOS ----------------
   public async findPosSalesWithDetails(): Promise<PosSaleWithDetails[]> {
     const { data, error } = await this.supabase
@@ -409,6 +576,21 @@ export class PosRepository extends BaseRepository {
       .select("*")
       .order("created_at", { ascending: false })
       .limit(50);
+
+    if (error) {
+      return [];
+    }
+    return data ?? [];
+  }
+
+  public async findShiftEditAuditLogs(): Promise<PosAuditLog[]> {
+    const { data, error } = await this.supabase
+      .from("pos_audit_logs")
+      .select("*")
+      .eq("entity_type", "cash_shifts")
+      .eq("action", "EDIT_CASH_SHIFT")
+      .order("created_at", { ascending: false })
+      .limit(200);
 
     if (error) {
       return [];

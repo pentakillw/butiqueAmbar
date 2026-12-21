@@ -18,11 +18,13 @@ import {
   List,
   Lock,
   Minus,
+  Pencil,
   Plus,
   Printer,
   ReceiptText,
   ScanBarcode,
   Search,
+  ShieldCheck,
   ShoppingBag,
   Smartphone,
   Store,
@@ -42,6 +44,7 @@ import {
   PosCashCloseModal,
   type LiveShiftTotals,
 } from "@/components/admin/pos-cash-close-modal";
+import { PosCashShiftEditModal } from "@/components/admin/pos-cash-shift-edit-modal";
 import { PosExpenseModal } from "@/components/admin/pos-expense-modal";
 import { PosLayawaysSection } from "@/components/admin/pos-layaways-section";
 import { PosLinkItemView } from "@/components/admin/pos-link-item-view";
@@ -69,6 +72,7 @@ import {
 import type {
   CashMovement,
   CashShift,
+  PosAuditLog,
   PosSale,
   PosSaleItem,
   PosSaleType,
@@ -84,12 +88,14 @@ import {
 } from "@/services/cash-close-pdf.service";
 import { CASH_MOVEMENT_CATEGORY_LABELS } from "@/services/finance-statement.service";
 import { financialCalculatorService } from "@/services/financial-calculator.service";
+import { MAX_CASH_SHIFT_EDITS } from "@/services/pos-security.service";
 
 interface PosTerminalProps {
   readonly initialProducts: readonly Product[];
   readonly initialSales: readonly PosSaleWithDetails[];
   readonly initialShifts: readonly CashShift[];
   readonly initialMovements: readonly CashMovement[];
+  readonly initialShiftEditLogs?: readonly PosAuditLog[];
   readonly paymentRuntimeMode?: "MOCK" | "SANDBOX" | "PRODUCTION";
 }
 
@@ -156,6 +162,7 @@ export function PosTerminal({
   initialSales,
   initialShifts,
   initialMovements,
+  initialShiftEditLogs = [],
   paymentRuntimeMode = "PRODUCTION",
 }: PosTerminalProps) {
   const router = useRouter();
@@ -171,6 +178,10 @@ export function PosTerminal({
   const [movements, setMovements] = useState<CashMovement[]>([
     ...initialMovements,
   ]);
+  const [shiftEditLogs, setShiftEditLogs] = useState<PosAuditLog[]>([
+    ...initialShiftEditLogs,
+  ]);
+  const [editingShift, setEditingShift] = useState<CashShift | null>(null);
   const [openingCashInput, setOpeningCashInput] = useState("500");
   const [isOpeningCash, setIsOpeningCash] = useState(false);
   const [showClosedHistory, setShowClosedHistory] = useState(false);
@@ -626,7 +637,8 @@ export function PosTerminal({
     isPosScannerOpen ||
     isCheckoutOpen ||
     Boolean(paymentSale) ||
-    Boolean(linkingTarget);
+    Boolean(linkingTarget) ||
+    Boolean(editingShift);
 
   useEffect(() => {
     window.dispatchEvent(
@@ -728,6 +740,37 @@ export function PosTerminal({
     });
     router.refresh();
   };
+
+  const getShiftEditCount = (shiftId: string) =>
+    shiftEditLogs.filter((log) => log.entity_id === shiftId).length;
+
+  const handleShiftUpdated = (
+    updatedShift: CashShift,
+    auditLog: PosAuditLog
+  ) => {
+    setShifts((prev) =>
+      prev.map((item) => (item.id === updatedShift.id ? updatedShift : item))
+    );
+    setShiftEditLogs((prev) => [auditLog, ...prev]);
+    setFeedback({
+      type: "success",
+      text: `Corte modificado y auditado correctamente (${auditLog.authorized_by}).`,
+    });
+    router.refresh();
+  };
+
+  if (editingShift) {
+    return (
+      <PosCashShiftEditModal
+        shift={editingShift}
+        sales={sales}
+        movements={movements}
+        auditLogs={shiftEditLogs}
+        onClose={() => setEditingShift(null)}
+        onShiftUpdated={handleShiftUpdated}
+      />
+    );
+  }
 
   // =========================================================================
   // PANTALLA GUIADA CUANDO LA CAJA ESTÁ CERRADA (CERO FRICCIÓN)
@@ -910,15 +953,26 @@ export function PosTerminal({
                   : closedShifts.slice(0, 8)
                 ).map((shift) => {
                   const diff = Number(shift.difference_amount ?? 0);
+                  const editCount = getShiftEditCount(shift.id);
+                  const isLocked = editCount >= MAX_CASH_SHIFT_EDITS;
                   return (
                     <div
                       key={shift.id}
                       className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#E4E4E7] bg-[#F8F9FA] p-3 text-xs"
                     >
                       <div>
-                        <p className="font-bold text-[#18181B]">
-                          {shift.staff_name}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-bold text-[#18181B]">
+                            {shift.staff_name}
+                          </p>
+                          {editCount > 0 && (
+                            <Badge variant={isLocked ? "danger" : "warning"}>
+                              {isLocked
+                                ? `Bloqueado (${editCount}/${MAX_CASH_SHIFT_EDITS})`
+                                : `Editado ${editCount}/${MAX_CASH_SHIFT_EDITS}`}
+                            </Badge>
+                          )}
+                        </div>
                         <p className="text-[11px] text-[#52525B]">
                           {shift.closed_at
                             ? new Date(shift.closed_at).toLocaleString("es-MX")
@@ -953,6 +1007,27 @@ export function PosTerminal({
                             : `${diff > 0 ? "+" : ""}${financialCalculatorService.formatMXN(diff)}`}
                         </Badge>
                         <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingShift(shift)}
+                            title={
+                              isLocked
+                                ? "Ver auditoría (corte bloqueado)"
+                                : "Modificar corte con autorización de Administrador"
+                            }
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors active:scale-95 ${
+                              isLocked
+                                ? "border-zinc-200 bg-zinc-100 text-zinc-600 hover:border-zinc-400"
+                                : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                            }`}
+                          >
+                            {isLocked ? (
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                            ) : (
+                              <Pencil className="h-3.5 w-3.5" />
+                            )}
+                            <span>{isLocked ? "Auditoría" : "Modificar"}</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleDownloadShiftPdf(shift)}
@@ -3688,15 +3763,26 @@ export function PosTerminal({
                   : closedShifts.slice(0, 10)
                 ).map((shift) => {
                   const diff = Number(shift.difference_amount ?? 0);
+                  const editCount = getShiftEditCount(shift.id);
+                  const isLocked = editCount >= MAX_CASH_SHIFT_EDITS;
                   return (
                     <div
                       key={shift.id}
                       className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] p-3.5 text-xs"
                     >
                       <div>
-                        <p className="font-bold text-[#18181B]">
-                          Corte de {shift.staff_name}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-bold text-[#18181B]">
+                            Corte de {shift.staff_name}
+                          </p>
+                          {editCount > 0 && (
+                            <Badge variant={isLocked ? "danger" : "warning"}>
+                              {isLocked
+                                ? `Bloqueado (${editCount}/${MAX_CASH_SHIFT_EDITS})`
+                                : `Editado ${editCount}/${MAX_CASH_SHIFT_EDITS}`}
+                            </Badge>
+                          )}
+                        </div>
                         <p className="text-[11px] text-[#52525B]">
                           Cerrado:{" "}
                           {shift.closed_at
@@ -3737,6 +3823,27 @@ export function PosTerminal({
                             : `${diff > 0 ? "+" : ""}${financialCalculatorService.formatMXN(diff)}`}
                         </Badge>
                         <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingShift(shift)}
+                            title={
+                              isLocked
+                                ? "Ver auditoría (corte bloqueado)"
+                                : "Modificar corte con autorización de Administrador"
+                            }
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors active:scale-95 ${
+                              isLocked
+                                ? "border-zinc-200 bg-zinc-100 text-zinc-600 hover:border-zinc-400"
+                                : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                            }`}
+                          >
+                            {isLocked ? (
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                            ) : (
+                              <Pencil className="h-3.5 w-3.5" />
+                            )}
+                            <span>{isLocked ? "Auditoría" : "Modificar"}</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleDownloadShiftPdf(shift)}

@@ -12,11 +12,12 @@ export default async function AdminPosPage() {
   const productRepository = new ProductRepository(supabase);
   const posRepository = new PosRepository(supabase);
 
-  const [products, sales, shifts, movements] = await Promise.all([
+  const [products, sales, shifts, movements, shiftEditLogs] = await Promise.all([
     productRepository.findAllAdmin(),
     posRepository.findPosSalesWithDetails(),
     posRepository.findShifts(),
     posRepository.findCashMovements(),
+    posRepository.findShiftEditAuditLogs(),
   ]);
 
   return (
@@ -26,6 +27,7 @@ export default async function AdminPosPage() {
         initialSales={sales}
         initialShifts={shifts}
         initialMovements={movements}
+        initialShiftEditLogs={shiftEditLogs}
         paymentRuntimeMode={resolvePaymentRuntimeMode()}
       />
     </Suspense>

@@ -1,5 +1,12 @@
 import type { StaffMember, StaffRole } from "@/domain/types/pos.types";
 
+/**
+ * Políticas estrictas anti-abuso para la modificación de cortes de caja cerrados.
+ */
+export const MAX_CASH_SHIFT_EDITS = 2;
+export const CASH_SHIFT_EDIT_CONFIRM_PHRASE = "MODIFICAR CORTE";
+export const MIN_SHIFT_EDIT_REASON_LENGTH = 10;
+
 export interface RolePermissionPreset {
   readonly can_view_finances: boolean;
   readonly can_cancel_sales: boolean;
@@ -76,6 +83,21 @@ export class PosSecurityService {
     }
 
     return null;
+  }
+
+  /**
+   * Autorización estricta exclusiva para Administradores (usada en acciones
+   * críticas como modificar un corte de caja ya cerrado).
+   */
+  public findAdminAuthorizerByPin(
+    staffList: readonly StaffMember[],
+    pin: string
+  ): StaffMember | null {
+    const matched = this.findStaffByPin(staffList, pin);
+    if (!matched || matched.role !== "admin") {
+      return null;
+    }
+    return matched;
   }
 
   public canAccessRoute(staff: StaffMember | null, pathname: string): boolean {
